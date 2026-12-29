@@ -26,7 +26,17 @@ function bsCleanPrefs(v){
 }
 let bsPrefs={...bsDefaults};
 try{bsPrefs=bsCleanPrefs(JSON.parse(localStorage.getItem(bsPrefsKey)||'null'))}catch{}
-function bsSavePrefs(){try{localStorage.setItem(bsPrefsKey,JSON.stringify(bsPrefs))}catch{}}
+// Another tab's saved choices are adopted; this tab keeps the source it has open and any chords still being typed.
+const bsStore=flTabStore(bsPrefsKey,raw=>{
+ let saved;try{saved=JSON.parse(raw)}catch{return false}
+ const open=page==='bassplay',field=open?$('#bs-chart'):null,typed=field&&field.value.trim()!==bsPrefs.chart?field.value:null;
+ if(open&&!bsS.id)bsS.id=bsPrefs.source;
+ bsPrefs=bsCleanPrefs(saved);
+ if(open){bsStop();bsBuild();bsRender();if(typed!==null&&$('#bs-chart'))$('#bs-chart').value=typed;}
+ return true;
+});
+const bsStale=()=>toast(bfT('This changed in another tab. The latest version is shown; make your change again.','Nội dung này đã được đổi ở tab khác. Bản mới nhất đang hiển thị; hãy chỉnh lại lần nữa.'));
+function bsSavePrefs(){try{if(!bsStore.write(JSON.stringify(bsPrefs)))bsStale()}catch{}}
 // Session state: what is open and anything handed over from another page. Never stored as is.
 // `fresh` re-reads a song's saved key.
 let bsS={id:'',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0};
@@ -51,8 +61,9 @@ function bsChartChords(chart,meter,verified=true){
 }
 const bsCrowded=(bars,meter)=>bfT('Too many chords in one bar. A '+meter+'-beat bar holds '+meter*2+' at most (half a beat each). Split it with |: ','Quá nhiều hợp âm trong một ô nhịp. Ô '+meter+' phách chứa tối đa '+meter*2+' hợp âm (mỗi hợp âm nửa phách). Hãy tách bằng dấu |: ')+bars[0].slice(0,80);
 function bsStored(id){
- try{const v=JSON.parse(localStorage.getItem(bsSongPrefix+id));if(v&&v.v===1&&v.beats&&typeof v.beats==='object')return {sig:flString(v.sig,60),beats:v.beats,bpm:Number.isFinite(v.bpm)?flNumber(v.bpm,30,240,null):null,base:v.base};}catch{}
- return {sig:'',beats:{},bpm:null};
+ let record=null;
+ try{record=localStorage.getItem(bsSongPrefix+id);const v=JSON.parse(record);if(v&&v.v===1&&v.beats&&typeof v.beats==='object')return {record,sig:flString(v.sig,60),beats:v.beats,bpm:Number.isFinite(v.bpm)?flNumber(v.bpm,30,240,null):null,base:v.base};}catch{}
+ return {record,sig:'',beats:{},bpm:null};
 }
 function bsKeyOf(label){const c=parseSongChord(label);return c?{key:c.pc,mode:c.q.startsWith('m')&&!c.q.startsWith('maj')?'minor':'major'}:{key:0,mode:'major'};}
 // Builds a source into transposed chords with their lengths. Reading never writes.
@@ -90,9 +101,14 @@ function bsRead(id,use){
  });
  const problem=crowded.length?bsCrowded(crowded,meter):unreadable.length?bfT('Fix these chords first, so no timing is lost: ','Hãy sửa các hợp âm này trước để không mất nhịp: ')+unreadable.slice(0,5).join(', ')
   :!chords.length?bfT('There are no chords here yet.','Chưa có hợp âm nào.'):'';
- return {id,store,title,meter,sig,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(use.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
+ return {id,store,title,meter,sig,record:stored.record,saved:stored.bpm,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(use.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
 }
 const bsData=()=>bsRead(bsS.id||bsPrefs.source,{transpose:bsS.transpose,meter:bsS.meter,bpm:bsS.bpm,chart:bsPrefs.chart,chartMeter:bsPrefs.meter,key:bsPrefs.key,minor:bsPrefs.minor});
+
+// ---------- Newer saves ----------
+// A play page shows chords and saved timing as they were when it was built. These tell whether either has changed since.
+const bsVersion=d=>JSON.stringify([d.id,d.sig,d.record,d.base,d.key,d.mode,!!d.problem]);
+function bsSyncSource(id,prefs){if(id==='builder')builderStore.sync();else if(id==='manual')prefs.sync();else songbookSync();}
 
 // ---------- Groove and fill planning ----------
 const bsTone=(c,labels)=>{const i=c.labels.findIndex(l=>labels.includes(l));return i<0?null:c.pcs[i];};
@@ -258,10 +274,28 @@ document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&bsState=
 // Called when the page is left: the song's saved key may change elsewhere, so it is read again next time.
 function bsLeave(){bsStop();bsS.fresh=true;}
 
+// Redraws the page when its chords or saved timing have changed, keeping chords still being typed.
+function bsRefresh(shown=bsSong){
+ if(page!=='bassplay'||!shown)return false;
+ const fresh=bsData();if(bsVersion(fresh)===bsVersion(shown))return false;
+ const field=$('#bs-chart'),typed=field&&field.value.trim()!==bsPrefs.chart?field.value:null;
+ bsStop();
+ if(fresh.sig!==shown.sig){bsS.from=0;bsS.to=null;bsS.sel=0;}
+ if(fresh.saved!==shown.saved)bsS.bpm=null;
+ bsBuild();bsRender();if(typed!==null&&$('#bs-chart'))$('#bs-chart').value=typed;
+ return true;
+}
+// Checked before anything is saved for a source: an edit made to an older view is refused and the latest one shown.
+function bsOutdated(){
+ const shown=bsSong;bsSyncSource(shown.id,bsStore);
+ if(!bsRefresh(shown))return false;
+ bsStale();return true;
+}
+
 // ---------- Links with other tools ----------
 function bsOpen(id,handover={}){
  bsStop();bsS={id,transpose:handover.transpose||0,bpm:handover.bpm??null,meter:handover.meter??null,from:0,to:null,sel:handover.sel||0};
- bsPrefs.source=id;bsSavePrefs();bsLine=null;
+ bsStore.sync();bsPrefs.source=id;bsSavePrefs();bsLine=null;
 }
 function bsFromSong(){
  const s=songCurrent();if(!s)return;
@@ -282,6 +316,7 @@ function bsChange(change,focus){
 function bsSet(key,value){
  // Tempo changes no notes, so nothing is redrawn and keyboard focus can move on from the field.
  if(key==='bpm'){
+  if(bsOutdated())return;
   if(bsState==='playing')bsPause();
   const bpm=flNumber(value,30,240,bsSong.bpm);bsS.bpm=bpm;bsSaveSource(bsSong.id,{bpm});bsSong.bpm=bpm;
   const input=$('#bs-bpm');if(input)input.value=bpm;return;
@@ -301,16 +336,20 @@ function bsSaveSource(id,{beats,bpm,reset},song=bsSong){
  const stored=bsStored(id),same=stored.sig===song.sig;
  // A tempo change leaves saved lengths as they are, even ones for an earlier version of the chart.
  const value={v:1,sig:beats?song.sig:stored.sig,beats:beats?{...(same&&!reset?stored.beats:{}),...beats}:stored.beats,bpm:bpm??stored.bpm,base:bpm===undefined?stored.base:song.base};
- try{localStorage.setItem(bsSongPrefix+id,JSON.stringify(value))}catch{toast(bfT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'));return;}
+ const record=JSON.stringify(value);
+ try{localStorage.setItem(bsSongPrefix+id,record)}catch{toast(bfT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'));return;}
+ // What this page shows now includes its own save.
+ song.record=record;song.saved=value.bpm;
  // A saved tempo is now the newest one: both pages let go of what they held for this record and read it.
  if(bpm!==undefined){if((bsS.id||bsPrefs.source)===id)bsS.bpm=null;if(paStoreId(paS.id||paPrefs.source)===id)paS.bpm=null;}
 }
 function bsSetBeats(i,value){
- const beats=Number(value);if(!Number.isInteger(i)||!bsSong?.chords[i]||!bsBeatChoices.includes(beats))return;
+ const beats=Number(value);if(!Number.isInteger(i)||!bsSong?.chords[i]||!bsBeatChoices.includes(beats)||bsOutdated())return;
  bsChange(()=>{bsSaveSource(bsSong.id,{beats:{[i]:beats}});bsAt=0;},'#bs-beats-'+i);
 }
-function bsResetBeats(){bsChange(()=>{bsSaveSource(bsSong.id,{reset:true,beats:{}});bsAt=0;},'#bs-reset');}
+function bsResetBeats(){if(!bsOutdated())bsChange(()=>{bsSaveSource(bsSong.id,{reset:true,beats:{}});bsAt=0;},'#bs-reset');}
 function bsTranspose(delta){
+ if(bsOutdated())return;
  bsChange(()=>{
   bsS.transpose=Math.max(-11,Math.min(11,bsS.transpose+delta));
   const song=songAll().find(s=>'song:'+s.id===bsSong.id);
@@ -326,6 +365,7 @@ function bsTyped(){
  const text=flString($('#bs-chart')?.value,4000).trim();
  const check=bsChartChords(text,bsPrefs.meter);
  if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#bsChartError');if(node)node.textContent=check.crowded.length?bsCrowded(check.crowded,bsPrefs.meter):bfT('Check these chords: ','Kiểm tra các hợp âm: ')+(check.unreadable.slice(0,5).join(', ')||bfT('none found','không tìm thấy'));return;}
+ if(bsStore.sync()){const field=$('#bs-chart');if(field)field.value=text;bsStale();return;}
  bsStop();bsPrefs.chart=text;bsS.from=0;bsS.to=null;bsS.sel=0;bsSavePrefs();bsBuild();bsRender('#bs-chart');
 }
 function bsRange(which,value){

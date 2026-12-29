@@ -466,7 +466,9 @@ Add a title and at least one supported chord, such as : C G Am F.|Thêm tên bà
 Audio is not available in this browser.|Trình duyệt này không hỗ trợ âm thanh.
 Moved down one octave so the complete pattern fits on the keyboard.|Đã hạ một quãng tám để hiển thị đầy đủ hình trên bàn phím.
 Guitar mode|Chế độ guitar
-Bass mode|Chế độ bass`.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
+Bass mode|Chế độ bass
+This changed in another tab. The latest version is shown; make your change again.|Nội dung này đã được đổi ở tab khác. Bản mới nhất đang hiển thị; hãy chỉnh lại lần nữa.
+This song changed in another tab, so your version was saved as a separate copy.|Bài hát này đã được đổi ở tab khác, nên bản của bạn được lưu thành một bản sao riêng.`.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
 for(const line of viBuilderEntries.trim().split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
 // Names of the extended chords that chord sheets can now read.
 for(const [en,vi] of [['Added eleventh','Thêm quãng 11'],['Six-nine','Sáu-chín'],['Dominant flat ninth','Bảy át giáng 9'],['Dominant sharp ninth','Bảy át thăng 9'],['Dominant eleventh','Mười một át'],['Minor eleventh','Mười một thứ'],['Dominant thirteenth','Mười ba át'],['Major thirteenth','Mười ba trưởng'],['Minor thirteenth','Mười ba thứ'],['5th inversion','Thể đảo 5'],['Inversion 5','Thể đảo 5']])viDict.set(en,vi);
