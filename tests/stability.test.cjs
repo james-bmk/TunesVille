@@ -1460,6 +1460,6 @@ test('Play Along and Accompaniment pick up a transposition changed on the other 
  run("go('accompany');paTranspose(2);go('bassplay')");assert.equal(keys('bs'),'2:D','piano to bass');
  run("bsTranspose(-1);go('accompany')");assert.equal(keys('pa'),'1:C♯','bass to piano');
  run("paTranspose(-1);go('bassplay')");assert.equal(keys('bs'),'0:C','back to the original key');
- // Changing language redraws the page without leaving it, and keeps the key.
- run("bsTranspose(3);setUiLanguage('vi')");assert.equal(run('bsS.transpose'),3);
+ // Redrawing the page without leaving it (as a language change does) keeps the key in use.
+ run("bsTranspose(3);bsStop();render()");assert.equal(keys('bs'),'3:E♭');
 });
