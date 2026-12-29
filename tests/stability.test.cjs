@@ -686,3 +686,25 @@ test('Custom editor keeps the raw copy of a partly damaged fill or draft through
  const t=boot({},new Map([['fretlab-bass-editor-draft-old',damaged]]),session);t.run('bfeInit()');
  assert.ok([...t.storage].some(([k,v])=>k.startsWith('fretlab-bass-editor-recovery-')&&v===damaged)||t.storage.get('fretlab-bass-editor-draft-old')===damaged);
 });
+test('Custom editor Discard keeps edits another tab makes while it runs, without any storage event',()=>{
+ const shared=new Map(),a=boot({},shared),b=boot({},shared);
+ a.run("bfeInit();bfePut(0,8);bfeDraftName('A')");b.run("confirm=()=>true;bfeInit();bfeNew();bfePage()");
+ assert.equal(b.run('bfeOtherDrafts.length'),1);
+ const source=a.run('bfeDraftPrefix+bfeTab'),{setItem,removeItem}=b.ctx.localStorage;let raced=false;
+ // Tab A edits after tab B has read the drafts and just before B first changes storage.
+ const race=()=>{if(!raced){raced=true;a.run('bfePut(0,10)')}};
+ b.ctx.localStorage.setItem=(k,v)=>{race();setItem(k,v)};b.ctx.localStorage.removeItem=k=>{race();removeItem(k)};
+ b.run('bfeDiscardDraft(0)');assert.equal(raced,true);
+ assert.equal(JSON.parse(shared.get(source)).draft.slots[0].f,10);
+ // Tab A is closed: its latest version is still offered.
+ b.run('bfeSync()');assert.equal(b.run('JSON.stringify(bfeOtherDrafts.map(x=>x.draft.slots[0].f))'),'[10]');
+});
+test('Custom editor discarded draft version stays hidden and is not adopted by a new tab',()=>{
+ const shared=new Map(),session=new Map(),a=boot({},shared,session),b=boot({},shared);
+ a.run("bfeInit();bfePut(0,8)");b.run("confirm=()=>true;bfeInit();bfeNew();bfeDiscardDraft(0)");
+ assert.equal(b.run('bfeOtherDrafts.length'),0);
+ const fresh=boot({},shared);fresh.run('bfeInit()');
+ assert.equal(fresh.run('bfeOtherDrafts.length'),0);assert.equal(fresh.run('bfeState.draft.slots[0]'),null);
+ // The tab that owns it still restores it on reload.
+ a.run('bfePageHide()');const again=boot({},shared,session);again.run('bfeInit()');assert.equal(again.run('bfeState.draft.slots[0].f'),8);
+});

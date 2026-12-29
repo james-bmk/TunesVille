@@ -52,19 +52,22 @@ function bfeRead(raw){
 //    only the version it was based on, so concurrent updates both survive;
 //  - each page load autosaves its draft under its own key, and only removes the previous key of
 //    this same tab once that page has said it is closing (never another tab's);
+//  - Discard only hides the exact draft version that was shown; another tab's key is never touched;
 //  - a partly damaged entry is copied to a recovery key before anything removes it;
 //  - the earlier single-key library (bfeKey) is imported once and never modified.
 // Unreadable entries are left untouched in the browser.
 const bfeFillPrefix='fretlab-bass-editor-fill-',bfeDraftPrefix='fretlab-bass-editor-draft-';
 const bfeMigratedKey='fretlab-bass-editor-migrated-v1',bfeTabKey='fretlab-bass-editor-tab';
 const bfeClosedKey='fretlab-bass-editor-closed',bfeRecoveryPrefix='fretlab-bass-editor-recovery-';
+const bfeHiddenPrefix='fretlab-bass-editor-hidden-';
+const bfeHiddenKey=key=>bfeHiddenPrefix+key.slice(bfeDraftPrefix.length);
 const bfeUid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 let bfeState=null,bfeCursor=0,bfeUndoStack=[],bfeRedoStack=[],bfeMessage='',bfeStorageError=false;
 let bfeTab='',bfeDraftWritten=false,bfeUnreadable=0,bfeOtherDrafts=[],bfeConflict=false,bfeDisplayedSaved=null,bfeDisplayedDrafts=null,bfeLegacyDamaged=false,bfeRecovered=false;
 const bfeRecord=(state,id)=>state.saved.find(x=>x.id===id);
 function bfeKeys(prefix){const out=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(prefix))out.push(k)}return out.sort()}
-function bfeParse(key){
- const raw=localStorage.getItem(key);if(typeof raw!=='string'||raw.length>20000)return null;
+function bfeParse(key,raw=localStorage.getItem(key)){
+ if(typeof raw!=='string'||raw.length>20000)return null;
  try{const v=JSON.parse(raw);return v&&typeof v==='object'?v:null}catch{return null}
 }
 function bfeValidDraft(v){return !!v&&typeof v==='object'&&!!parseSongChord(v.current)&&!!parseSongChord(v.next)}
@@ -90,7 +93,9 @@ function bfeRemoveStored(key){
    if(localStorage.getItem(copy)!==raw)throw Error('Recovery copy not saved');
    bfeRecovered=true;
   }
-  localStorage.removeItem(key);return true;
+  localStorage.removeItem(key);
+  if(key.startsWith(bfeDraftPrefix))localStorage.removeItem(bfeHiddenKey(key));
+  return true;
  }catch{bfeStorageError=true;return false}
 }
 function bfeReadSaved(){
@@ -110,8 +115,8 @@ function bfeReadSaved(){
 function bfeReadDrafts(){
  const fallback=bfeSanitize(bfeDefault()),list=[];
  for(const key of bfeKeys(bfeDraftPrefix)){
-  const v=bfeParse(key);if(!bfeValidDraft(v?.draft))continue;
-  list.push({key,draft:bfeSanitize(v.draft,fallback),activeKey:typeof v.activeKey==='string'?v.activeKey:null,at:flNumber(v.at,0,1e15,0,true)});
+  const raw=localStorage.getItem(key),v=bfeParse(key,raw);if(!bfeValidDraft(v?.draft))continue;
+  list.push({key,raw,hidden:localStorage.getItem(bfeHiddenKey(key))===raw,draft:bfeSanitize(v.draft,fallback),activeKey:typeof v.activeKey==='string'?v.activeKey:null,at:flNumber(v.at,0,1e15,0,true)});
  }
  return list.sort((a,b)=>b.at-a.at);
 }
@@ -137,14 +142,14 @@ function bfeInit(){
   const old=bfeMigrate();
   state.saved=bfeReadSaved();
   let previous=null,closed=null;try{previous=sessionStorage.getItem(bfeTabKey);closed=sessionStorage.getItem(bfeClosedKey)}catch{}
-  const drafts=bfeReadDrafts(),own=drafts.find(x=>x.key===bfeDraftPrefix+previous),start=own||drafts[0];
+  const drafts=bfeReadDrafts(),own=drafts.find(x=>x.key===bfeDraftPrefix+previous),start=own||drafts.find(x=>!x.hidden);
   if(start){state.draft=start.draft;state.activeKey=start.activeKey}
-  else if(old){state.draft=old.draft;state.activeKey=state.saved.find(x=>x.key===bfeFillPrefix+old.activeId+'-v1')?.key||null}
+  else if(old&&!drafts.length){state.draft=old.draft;state.activeKey=state.saved.find(x=>x.key===bfeFillPrefix+old.activeId+'-v1')?.key||null}
   bfeState=state;
   // A reload moves its draft to a new key. A duplicated tab shares sessionStorage, not the key.
   try{sessionStorage.setItem(bfeTabKey,bfeTab)}catch{}
   // A new tab only viewing another draft writes nothing; a first import keeps its own copy.
-  if((own||(!start&&old))&&bfeStoreDraft()&&own&&previous===closed)bfeRemoveStored(own.key);
+  if((own||(!drafts.length&&old))&&bfeStoreDraft()&&own&&previous===closed)bfeRemoveStored(own.key);
  }catch{bfeStorageError=true;bfeState=state}
  bfeSync();
 }
@@ -156,6 +161,7 @@ function bfeSync(){
   bfeConflict=bfeState.activeKey!==null&&bfeState.activeId===null;
   const known=new Set([bfeState.draft,...bfeState.saved.map(x=>x.draft)].map(d=>JSON.stringify(d)));
   bfeOtherDrafts=bfeReadDrafts().filter(x=>{
+   if(x.hidden)return false;
    const text=JSON.stringify(x.draft);
    if(x.key===bfeDraftPrefix+bfeTab||known.has(text)||!(x.draft.name||x.draft.slots.some(Boolean)))return false;
    known.add(text);return true;
@@ -188,7 +194,7 @@ function bfeFocusSelector(){
 }
 function bfeStorageChanged(event){
  if(!bfeState||(event.key!==null&&!event.key.startsWith('fretlab-bass-editor-')))return;
- // Another tab that copied this draft must not remove the copy this tab still owns.
+ // Restore this tab's draft if its key was removed elsewhere.
  if(bfeDraftWritten&&localStorage.getItem(bfeDraftPrefix+bfeTab)===null)bfeStoreDraft();
  const view=()=>JSON.stringify([bfeState.saved,bfeOtherDrafts.map(x=>x.draft),bfeConflict]),before=view();
  if(!bfeSync())return;
@@ -356,9 +362,12 @@ function bfeOpenDraft(i){
  bfeAdopt(item.draft,item.activeKey);bfeStatus(bfeT('Opened unsaved draft.','Đã mở bản nháp chưa lưu.'),'#bfe-name')
 }
 function bfeDiscardDraft(i){
- bfeInit();const item=(bfeDisplayedDrafts||bfeOtherDrafts)[i];if(!item||!confirm(bfeT('Discard this unsaved draft? This cannot be undone.','Bỏ bản nháp chưa lưu này? Không thể hoàn tác.')))return;
+ bfeInit();const item=(bfeDisplayedDrafts||bfeOtherDrafts)[i];if(!item||!confirm(bfeT('Remove this unsaved draft from the list? If its tab changes it, it will appear again.','Bỏ bản nháp chưa lưu này khỏi danh sách? Nếu tab của nó thay đổi, bản nháp sẽ hiện lại.')))return;
  const text=JSON.stringify(item.draft);
- try{for(const x of bfeReadDrafts())if(x.key!==bfeDraftPrefix+bfeTab&&JSON.stringify(x.draft)===text)bfeRemoveStored(x.key)}catch{bfeStorageError=true}
+ // Record the hidden versions instead of deleting: their tabs may still be writing.
+ try{
+  for(const x of [item,...bfeReadDrafts()])if(x.key!==bfeDraftPrefix+bfeTab&&JSON.stringify(x.draft)===text)localStorage.setItem(bfeHiddenKey(x.key),x.raw);
+ }catch{bfeStorageError=true;bfeStatus(bfeT('Storage unavailable. Draft not discarded.','Bộ nhớ không khả dụng. Chưa bỏ được bản nháp.'),'#bfe-library-title');return}
  bfeSync();bfeStatus(bfeT('Discarded unsaved draft.','Đã bỏ bản nháp chưa lưu.'),'#bfe-library-title')
 }
 function bfeMidi(v){return tuning.bass[v.s]+v.f}
