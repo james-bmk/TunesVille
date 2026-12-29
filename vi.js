@@ -172,6 +172,9 @@ Major scale with a flat 7th|Âm giai trưởng có bậc 7 giáng
 Minor scale with a flat 2nd and 5th|Âm giai thứ có bậc 2 và 5 giáng
 Major triad|Hợp âm ba trưởng
 Minor triad|Hợp âm ba thứ
+Play Along|Chơi theo bài
+Play along on bass|Chơi theo bằng bass
+Play a song with a groove: what to play, where and when.|Chơi theo bài với một groove: đánh gì, ở đâu và khi nào.
 Major 7th arpeggio|Rải hợp âm bảy trưởng (maj7)
 Dominant 7th arpeggio|Rải hợp âm bảy át (7)
 Minor 7th arpeggio|Rải hợp âm bảy thứ (m7)
@@ -538,7 +541,7 @@ function viTranslate(s){
  return s.replace(t,v);
 }
 for(const line of 'Theory|Nhạc lý\nMusic theory|Nhạc lý ứng dụng\nUnderstand modes, chord relationships and the interactive circle of fifths.|Hiểu các mode, quan hệ hợp âm và vòng tròn quãng 5 tương tác.\nUnderstand this scale|Hiểu âm giai này\nExplore key relationships|Xem quan hệ tông'.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
-const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
+const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,.bs-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
 function viText(node){
  const parent=node.parentElement;if(!parent||parent.closest(viSkip))return;
  const old=viTexts.get(node),now=node.nodeValue,original=old&&now===old.translated?old.original:now;
@@ -569,6 +572,7 @@ function setUiLanguage(lang){
  uiLang=lang==='vi'?'vi':'en';try{localStorage.setItem('fretlab-lang-v1',uiLang)}catch{}
  document.documentElement.lang=uiLang;
  document.querySelectorAll('[data-ui-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.uiLang===uiLang)));
+ if(typeof page!=='undefined'&&page==='bassplay'){bsStop();render();}
  if(typeof page!=='undefined'&&(page==='theory'||page==='bassfill'||page==='companion'||page==='gchords'||page==='caged'||page==='solo')){if(page==='bassfill')bfStop(false);render();}
  viApply(document.getElementById('app'));viApply(document.getElementById('toast'));
 }

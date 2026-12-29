@@ -18,6 +18,7 @@ Shared modules take their instrument from the active workspace. Root files are t
 | Piano Companion: voicings, voice leading, two hands, chord finder (bilingual in file) | `companion.js`, `companion.css` |
 | Songs: songbook, chord charts, import, transpose | `songs.js`, `discovery.js`, `spotify-local.js`, `chord-csv-worker.js` |
 | Progression Builder | `builder.js` |
+| Bass Song Companion: play along with grooves | `bass-song.js`, `bass-song.css` |
 | Bass Fill Builder | `bass-fill.js`, `bass-fill.css`, `bass-genre.js`, `bass-genre.css`, `bass-editor.js`, `bass-editor.css` |
 | Theory | `theory.js`, `theory-guide.js` |
 | Vietnamese localization | `vi.js` |
@@ -73,7 +74,7 @@ authorization. Use original or public-domain examples. Users' own imports stay o
 - Never commit API keys, tokens, credentials or user songbooks. Frontend code cannot keep secrets.
 - Preserve stored data: `localStorage` keys `fretlab-data-v1`, `fretlab-songbook-v1`,
   `fretlab-songbook-recovery-*`, `fretlab-builder-v1`, `fretlab-bass-fill-v1`, `fretlab-bass-genre-v1`, `fretlab-bass-guide-slow-v1`, `fretlab-bass-editor-v1`, `fretlab-bass-editor-fill-*`, `fretlab-bass-editor-draft-*`, `fretlab-bass-editor-migrated-v1`, `fretlab-bass-editor-recovery-*`, `fretlab-bass-editor-hidden-*`, `fretlab-lang-v1`,
-  `fretlab-companion-v1`, `fretlab-solo-v1-*` (one immutable key per saved solo version), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
+  `fretlab-companion-v1`, `fretlab-solo-v1-*` (one immutable key per saved solo version), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-bass-song-prefs-v1`, `fretlab-bass-song-v1-*` (beats per chord and tempo for one source), `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
   and IndexedDB `fretlab-chordonomicon-v1`. Never rename, clear or change their shape without a
   backward-compatible migration that keeps the original recoverable.
 
