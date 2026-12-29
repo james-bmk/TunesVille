@@ -27,6 +27,8 @@ const gpStore=flTabStore(gpKey,raw=>{
  gpPrefs=gpClean(saved);if(page==='gchords'){gsStop();gsRender();}return true;
 });
 const gpStale=()=>toast(gsT('This changed in another tab. The latest version is shown; make your change again.','Nội dung này đã được đổi ở tab khác. Bản mới nhất đang hiển thị; hãy chỉnh lại lần nữa.'));
+// Another tab changed a song or the progression: a source being shown here is read again.
+function gpRefresh(){if(page==='gchords'&&gcTab==='changes'&&gpSource!=='mine'){gsStop();gsRender();}}
 // A change is applied to the latest saved choices, never over them.
 function gpSave(change){
  if(gpStore.sync()){gpStale();return false;}

@@ -1985,3 +1985,13 @@ test('chord positions: a tab holding older choices does not overwrite newer ones
  assert.equal(b.run('gpPrefs.level'),'advanced','and the newer choices are shown');
  b.run("gpSet('position','low')");assert.equal(stored('fretlab-guitar-positions-v1').position,'low');
 });
+
+test('chord positions: the browser storage event brings in newer choices and progression edits',()=>{
+ const {a,b}=timingTabs(),deliver=storageListener(b);
+ b.run("render=()=>{globalThis.renders=(globalThis.renders||0)+1};window.scrollTo=()=>{};page='gchords';gcTab='changes';gpSource='builder'");
+ a.run("gpSet('level','advanced')");deliver('fretlab-guitar-positions-v1');
+ assert.equal(b.run('gpPrefs.level'),'advanced');
+ const before=b.run('renders');
+ changeSource(a,'builder',['D','A']);deliver('fretlab-builder-v1');
+ assert.ok(b.run('renders')>before);assert.equal(b.run('gpCurrent().data.chords.map(c=>c.label).join()'),'D,A');
+});
