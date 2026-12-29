@@ -19,7 +19,7 @@ Shared modules take their instrument from the active workspace. Root files are t
 | Piano Accompaniment: two-hand patterns, beat grid, playback (bilingual in file; reuses Companion voicings and Bass Song timing) | `accompaniment.js`, `accompaniment.css` |
 | Songs: songbook, chord charts, import, transpose | `songs.js`, `discovery.js`, `spotify-local.js`, `chord-csv-worker.js` |
 | Chord Intelligence: meaning, comparison and key context inside Piano Companion and Guitar Chord Studio (bilingual in file; no storage) | `chord-intel.js`, `chord-intel.css` |
-| Progression Builder | `builder.js` |
+| Progression Builder: editor, timing, playback, songbook export; harmony analysis, suggestions and substitutions (bilingual in file) | `builder.js`, `builder-harmony.js`, `builder.css` |
 | Bass Song Companion: play along with grooves | `bass-song.js`, `bass-song.css` |
 | Bass Fill Builder | `bass-fill.js`, `bass-fill.css`, `bass-genre.js`, `bass-genre.css`, `bass-editor.js`, `bass-editor.css` |
 | Theory | `theory.js`, `theory-guide.js` |
@@ -39,7 +39,8 @@ Shared modules take their instrument from the active workspace. Root files are t
 - When a shipped JS or CSS file changes, update the `?v=` cache version in `index.html`
   (the CSV worker's version is in `spotify-local.js`).
 - `_config.yml` controls what Pages publishes. Keep the archive and tests excluded.
-- Reuse existing helpers first: `safety.js` (`flOwn`, `flNumber`, `flString`, `flBool`, `flReadResponse`),
+- Reuse existing helpers first: `safety.js` (`flOwn`, `flNumber`, `flString`, `flBool`, `flReadResponse`), chord definitions in `songs.js`
+  (`songQualities`, `songExtendedQualities`),
   `app.js` (`escapeHTML`, `button`, `opts`, `toast`, `playNote`, `playSeq`, `stopSequence`) and the
   chord and scale logic already in the module. Do not add a parallel implementation.
 
@@ -77,7 +78,9 @@ authorization. Use original or public-domain examples. Users' own imports stay o
 - Preserve stored data: `localStorage` keys `fretlab-data-v1`, `fretlab-songbook-v1`,
   `fretlab-songbook-recovery-*`, `fretlab-builder-v1`, `fretlab-bass-fill-v1`, `fretlab-bass-genre-v1`, `fretlab-bass-guide-slow-v1`, `fretlab-bass-editor-v1`, `fretlab-bass-editor-fill-*`, `fretlab-bass-editor-draft-*`, `fretlab-bass-editor-migrated-v1`, `fretlab-bass-editor-recovery-*`, `fretlab-bass-editor-hidden-*`, `fretlab-lang-v1`,
   `fretlab-companion-v1`, `fretlab-solo-v1-*` (one immutable key per saved solo version), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-bass-song-prefs-v1`, `fretlab-bass-song-v1-*` (beats per chord and tempo for one source, shared by Bass Song Companion and Piano Accompaniment; typed accompaniment chords use `accompany-manual`), `fretlab-accompany-v1`, `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
-  and IndexedDB `fretlab-chordonomicon-v1`. Never rename, clear or change their shape without a
+  and IndexedDB `fretlab-chordonomicon-v1`.
+  In `fretlab-builder-v1`, `beats` is the usual chord length; `meter` (beats per bar) and each item's `beats` or
+  `bass` (semitones above the root, scale chords only) are optional. Never rename, clear or change their shape without a
   backward-compatible migration that keeps the original recoverable.
 
 ## Testing

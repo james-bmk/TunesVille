@@ -20,22 +20,31 @@ const songQualities={
  dim:{name:'Diminished',ints:[0,3,6],labels:['1','♭3','♭5']},dim7:{name:'Diminished seventh',ints:[0,3,6,9],labels:['1','♭3','♭5','𝄫7']},m7b5:{name:'Half-diminished seventh',ints:[0,3,6,10],labels:['1','♭3','♭5','♭7']},aug:{name:'Augmented',ints:[0,4,8],labels:['1','3','♯5']},
  add9:{name:'Added ninth',ints:[0,4,7,14],labels:['1','3','5','9']},madd9:{name:'Minor add ninth',ints:[0,3,7,14],labels:['1','♭3','5','9']},'9':{name:'Dominant ninth',ints:[0,4,7,10,14],labels:['1','3','5','♭7','9']},maj9:{name:'Major ninth',ints:[0,4,7,11,14],labels:['1','3','5','7','9']},m9:{name:'Minor ninth',ints:[0,3,7,10,14],labels:['1','♭3','5','♭7','9']}
 };
+// Added, altered and extended chords. Chord charts, the Progression builder and the Piano Companion share them.
+const songExtendedQualities={
+ add11:{name:'Added eleventh',ints:[0,4,7,17],labels:['1','3','5','11']},'69':{name:'Six-nine',ints:[0,4,7,9,14],labels:['1','3','5','6','9']},
+ '7b9':{name:'Dominant flat ninth',ints:[0,4,7,10,13],labels:['1','3','5','♭7','♭9']},'7#9':{name:'Dominant sharp ninth',ints:[0,4,7,10,15],labels:['1','3','5','♭7','♯9']},
+ '11':{name:'Dominant eleventh',ints:[0,7,10,14,17],labels:['1','5','♭7','9','11']},m11:{name:'Minor eleventh',ints:[0,3,7,10,14,17],labels:['1','♭3','5','♭7','9','11']},
+ '13':{name:'Dominant thirteenth',ints:[0,4,7,10,14,21],labels:['1','3','5','♭7','9','13']},maj13:{name:'Major thirteenth',ints:[0,4,7,11,14,21],labels:['1','3','5','7','9','13']},m13:{name:'Minor thirteenth',ints:[0,3,7,10,14,21],labels:['1','♭3','5','♭7','9','13']}
+};
+const songQualitySuffix=q=>q==='69'?'6/9':q.replace(/b/g,'♭').replace(/#/g,'♯');
 const songNatural={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 const songNames=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const songLetters=['C','D','E','F','G','A','B'];
 const songPC=n=>(songNatural[n[0]]+(n.slice(1).replace(/♯/g,'#').replace(/♭/g,'b').split('').reduce((a,v)=>a+(v==='#'?1:v==='b'?-1:0),0))+24)%12;
 function parseSongChord(value){
  if(typeof value!=='string'||value.length>80)return null;
- const raw=value.trim().replace(/♯/g,'#').replace(/♭/g,'b').replace(/Δ/g,'maj').replace(/°/g,'dim').replace(/ø7?/g,'m7b5').replace(/\s+/g,'');
+ const raw=value.trim().replace(/♯/g,'#').replace(/♭/g,'b').replace(/Δ/g,'maj').replace(/°/g,'dim').replace(/ø7?/g,'m7b5').replace(/\s+/g,'').replace(/6\/9/,'69');
  const m=raw.match(/^([A-G](?:#|b)?)([^/]*)(?:\/([A-G](?:#|b)?))?$/);
  if(!m)return null;
- let q=m[2];if(q==='M')q='';else if(q==='M7')q='maj7';else if(q==='M9')q='maj9';else q=q.toLowerCase();
- q=({'maj':'','major':'','min':'m','minor':'m','-':'m','min7':'m7','-7':'m7','+':'aug','sus':'sus4','m(maj7)':'mmaj7','m7(b5)':'m7b5','add2':'add9'}[q]??q);
- if(!flOwn(songQualities,q))return null;
- const quality=songQualities[q];
+ let q=m[2];if(q==='M11')return null;if(q==='M')q='';else if(q==='M7')q='maj7';else if(q==='M9')q='maj9';else if(q==='M13')q='maj13';else q=q.toLowerCase();
+ q=({'maj':'','major':'','min':'m','minor':'m','-':'m','min7':'m7','-7':'m7','+':'aug','sus':'sus4','m(maj7)':'mmaj7','m7(b5)':'m7b5','add2':'add9','min9':'m9','min11':'m11','min13':'m13','7(b9)':'7b9','7(#9)':'7#9'}[q]??q);
+ const table=flOwn(songQualities,q)?songQualities:flOwn(songExtendedQualities,q)?songExtendedQualities:null;
+ if(!table)return null;
+ const quality=table[q];
  const pc=songPC(m[1]),bass=m[3]?songPC(m[3]):pc;
  const pretty=s=>s.replace(/#/g,'♯').replace(/b/g,'♭');
- return {raw,rootName:pretty(m[1]),pc,q,bass,bassName:m[3]?pretty(m[3]):pretty(m[1]),label:pretty(m[1])+q.replace(/b/g,'♭')+(m[3]?'/'+pretty(m[3]):''),...quality,pcs:quality.ints.map(i=>(pc+i)%12)};
+ return {raw,rootName:pretty(m[1]),pc,q,bass,bassName:m[3]?pretty(m[3]):pretty(m[1]),label:pretty(m[1])+songQualitySuffix(q)+(m[3]?'/'+pretty(m[3]):''),...quality,pcs:quality.ints.map(i=>(pc+i)%12)};
 }
 function songSpell(chord,pc){
  let i=chord.pcs.indexOf(pc);if(i<0)return pc===chord.bass?chord.bassName:songNames[pc];
@@ -46,7 +55,7 @@ function songSpell(chord,pc){
 function transposeSongChord(raw,shift){
  const c=parseSongChord(raw);if(!c)return raw;if(!shift)return c.label;
  const n=pc=>songNames[(pc+shift+120)%12];
- return n(c.pc)+c.q.replace(/b/g,'♭')+(c.raw.includes('/')?'/'+n(c.bass):'');
+ return n(c.pc)+songQualitySuffix(c.q)+(c.raw.includes('/')?'/'+n(c.bass):'');
 }
 function parseSongChart(chart){
  const sections=[];let current={name:'Song',lines:[]};let count=0,warnings=[];

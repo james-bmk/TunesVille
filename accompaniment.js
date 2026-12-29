@@ -82,7 +82,7 @@ function paAlternate(c){
 // Right-hand pitch classes. The notes that name the chord (3rd or suspension, 7th or 6th, 9th, altered 5th)
 // always stay; only a perfect 5th or the root is ever left out.
 function paChordPcs(c,level){
- const rank=(l,pc)=>pc===c.bass&&c.q!=='5'?9:/^(3|♭3|2|4)$/.test(l)?0:/^(7|♭7|𝄫7|6)$/.test(l)?1:l==='9'?2:/^(♭5|♯5)$/.test(l)?2.5:l==='1'?(c.bass===c.pc?4:2.8):3;
+ const rank=(l,pc)=>pc===c.bass&&c.q!=='5'?9:/^(3|♭3|2|4)$/.test(l)?0:/^(7|♭7|𝄫7|6)$/.test(l)?1:/^(13|11|♭9|♯9)$/.test(l)?1.5:l==='9'?2:/^(♭5|♯5)$/.test(l)?2.5:l==='1'?(c.bass===c.pc?4:2.8):3;
  const order=c.labels.map((l,i)=>[rank(l,c.pcs[i]),c.pcs[i],l]).sort((a,b)=>a[0]-b[0]);
  const chosen=order.slice(0,level==='full'?4:3);
  // Under a slash bass the left hand is not playing the root, so the right hand must.

@@ -5,7 +5,7 @@
 // A meter is a number of even counts at the song's BPM; compound and odd-meter accents are not modelled.
 const bsPrefsKey='fretlab-bass-song-prefs-v1',bsSongPrefix='fretlab-bass-song-v1-';
 const bsBeat=12,bsMaxChords=200,bsAhead=.2,bsStep=25;
-const bsMeters=[2,3,4,5,6,7,8],bsBeatChoices=[.5,1,1.5,2,3,4,5,6,7,8,12,16];
+const bsMeters=[2,3,4,5,6,7,8],bsBeatChoices=builderLengths;
 const bsGrooves={
  root5:{name:['Root–5','Gốc–5'],desc:['One note on every beat: the bass note, then the 5th. Count “1 2 3 4”.','Mỗi phách một nốt: nốt bass rồi đến quãng 5. Đếm “1 2 3 4”.']},
  rock:{name:['Rock eighths','Rock (móc đơn)'],desc:['Two even notes on every beat, mostly the bass note, with the 5th on the last beat. Count “1 & 2 &”.','Mỗi phách hai nốt đều nhau, chủ yếu là nốt bass, quãng 5 ở phách cuối. Đếm “1 và 2 và”.']},
@@ -71,9 +71,9 @@ function bsKeyOf(label){const c=parseSongChord(label);return c?{key:c.pc,mode:c.
 function bsRead(id,use){
  const store=use.store||id;let title='',meter=4,bpm=80,raw=[],unreadable=[],crowded=[],key=null;
  if(id==='builder'){
-  const beats=builder.beats;title=builder.title.trim()||bfT('Your progression','Vòng hợp âm của bạn');
-  meter={2:4,3:3,4:4,6:6,8:4}[beats]||4;bpm=builder.bpm;
-  builder.items.forEach(x=>{const e=builderEntry(x);if(e.quality)raw.push({raw:e.raw,section:'',beats,known:true});else unreadable.push(e.raw)});
+  title=builder.title.trim()||bfT('Your progression','Vòng hợp âm của bạn');
+  meter=builderMeter();bpm=builder.bpm;
+  builder.items.forEach(x=>{const e=builderEntry(x),beats=builderLength(x);if(e.quality)raw.push({raw:e.raw,section:'',beats,known:true});else unreadable.push(e.raw)});
   key={key:builder.key,mode:flOwn(bfScaleModes,builder.mode)?builder.mode:'major'};
  }else if(id==='manual'){
   title=bfT('Your chords','Hợp âm của bạn');meter=use.meter||use.chartMeter;
@@ -87,6 +87,9 @@ function bsRead(id,use){
   key=bsKeyOf(song.key);
  }
  if(!bsMeters.includes(meter))meter=4;
+ // A saved progression holds 32 chords at most but spells long ones out bar by bar. Past the limit, repeats
+ // are joined back into one chord of the same total length, so no beat is lost.
+ if(raw.length>bsMaxChords&&id.startsWith('song:progression-'))raw=raw.reduce((out,x)=>{const last=out.at(-1);if(last&&last.raw===x.raw&&last.section===x.section){last.beats+=x.beats;last.known=last.known&&x.known}else out.push({...x});return out},[]);
  const trimmed=raw.length>bsMaxChords;raw=raw.slice(0,bsMaxChords);
  const sig=bsHash(meter+'|'+raw.map(x=>x.raw+':'+x.beats).join(' ')),stored=bsStored(store),shift=use.transpose||0;
  let start=0;
