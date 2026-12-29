@@ -4,9 +4,14 @@
 // (gpPlan) is also used by Guitar Accompaniment. Bilingual text lives here (see gsT).
 const gpKey='fretlab-guitar-positions-v1',gpMaxLocks=200,gpShown=6;
 const gpPositions={any:['Anywhere on the neck','Bất kỳ đâu trên cần'],open:['Open chords','Hợp âm mở (dây buông)'],low:['Low neck (up to fret 5)','Đầu cần (đến ngăn 5)'],middle:['Middle (from frets 4 to 8)','Giữa cần (từ ngăn 4 đến 8)'],high:['High (fret 8 and up)','Cao (từ ngăn 8)']};
-const gpFits={open:v=>v.open,low:v=>v.max<=5,middle:v=>v.min>=4&&v.min<=8,high:v=>v.min>=8};
+const gpFits={open:v=>v.open,low:v=>v.max<=5,middle:v=>v.min>=4&&v.max<=8,high:v=>v.min>=8};
 const gpChordKey=c=>c.pc+'|'+c.q+'|'+c.bass+'|'+(c.bass!==c.pc||c.raw?.includes('/')?1:0);
 const gpId=v=>v.positions.join(',');
+// A saved chord key is a root, a supported chord type, a bass note and the slash flag (see gpChordKey).
+function gpKeyValid(key){
+ const m=/^(\d{1,2})\|([^|]*)\|(\d{1,2})\|[01]$/.exec(key);
+ return !!m&&Number(m[1])<12&&flOwn(cpQualities,m[2])&&Number(m[3])<12;
+}
 // The fret the hand sits at: the barre, or else the lowest fretted note.
 const gpHand=v=>{const f=v.positions.filter(f=>f>0);return v.barre?v.barre.fret:f.length?Math.min(...f):0};
 
@@ -17,7 +22,7 @@ function gpClean(v){
  if(gsLevels.includes(v.level))p.level=v.level;if(flOwn(gpPositions,v.position))p.position=v.position;
  for(const k of ['compact','noBarre','inversions','same'])p[k]=flBool(v[k],p[k]);
  if(v.locks&&typeof v.locks==='object')for(const [key,id] of Object.entries(v.locks).slice(0,gpMaxLocks))
-  if(/^\d{1,2}\|[a-z0-9]{0,8}\|\d{1,2}\|[01]$/.test(key)&&typeof id==='string'&&/^(-1|\d{1,2})(,(-1|\d{1,2})){5}$/.test(id))p.locks[key]=id;
+  if(gpKeyValid(key)&&typeof id==='string'&&/^(-1|\d{1,2})(,(-1|\d{1,2})){5}$/.test(id))p.locks[key]=id;
  return p;
 }
 let gpPrefs=gpClean(null);

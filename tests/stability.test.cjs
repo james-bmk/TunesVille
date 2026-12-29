@@ -1995,3 +1995,36 @@ test('chord positions: the browser storage event brings in newer choices and pro
  changeSource(a,'builder',['D','A']);deliver('fretlab-builder-v1');
  assert.ok(b.run('renders')>before);assert.equal(b.run('gpCurrent().data.chords.map(c=>c.label).join()'),'D,A');
 });
+
+test('chord positions: a kept shape survives a reload for every chord type, including sharps',()=>{
+ const first=boot();
+ const kept=JSON.parse(first.run(`JSON.stringify((()=>{const out={};for(const q of Object.keys(cpQualities))for(const text of ['C'+q,'F#'+q,'C'+q+'/G']){
+  const c=parseSongChord(text.replace(/C69/,'C6/9').replace(/F#69/,'F#6/9'));if(!c)throw Error('unreadable '+text);
+  const v=gsVoicings(c);if(v.length)out[gpChordKey(c)]=gpId(v.at(-1))}return out})())`));
+ assert.ok(Object.keys(kept).some(k=>k.includes('7#9')));
+ assert.equal(new Set(Object.keys(kept).map(k=>k.split('|')[1])).size,first.run('Object.keys(cpQualities).length'),'every chord type');
+ assert.ok(Object.keys(kept).length<=first.run('gpMaxLocks'));
+ const {run}=boot({'fretlab-guitar-positions-v1':JSON.stringify({v:1,locks:kept})});
+ assert.deepEqual(JSON.parse(run('JSON.stringify(gpPrefs.locks)')),kept);
+
+ // Keeping a C7#9 shape in the page and reloading uses the same shape again.
+ const page=boot();
+ page.run("page='gchords';gcTab='changes';gcSeq=[{pc:0,q:'7#9'}];render();gpShapeStep(1);gpLock()");
+ const id=page.run('gpId(gpCurrent().plan.path[0])'),again=boot({'fretlab-guitar-positions-v1':page.storage.get('fretlab-guitar-positions-v1')});
+ assert.equal(again.run("gpPlan([gsChord(0,'7#9')],gpPrefs).entries[0].fixed"),'lock');
+ assert.equal(again.run("gpId(gpPlan([gsChord(0,'7#9')],gpPrefs).path[0])"),id);
+});
+
+test('chord positions: saved keys with unknown chord types or notes are refused',()=>{
+ const locks=Object.fromEntries(['0|__proto__|0|0','0|constructor|0|0','0|zz|0|0','12||0|0','0||12|0','0||0|2','0||0|0|0'].map(k=>[k,'-1,3,2,0,1,0']));
+ const {run}=boot({'fretlab-guitar-positions-v1':JSON.stringify({locks})});
+ assert.equal(run('JSON.stringify(gpPrefs.locks)'),'{}');
+});
+
+test('chord positions: the middle of the neck means frets 4 to 8, or the plan says it could not',()=>{
+ const {run}=boot();
+ assert.equal(run("gpFits.middle(gsVoicings(parseSongChord('C5')).find(v=>v.min>=4&&v.min<=8&&v.max>8))"),false,'a shape reaching past fret 8 is not middle');
+ assert.equal(run(`(()=>{for(const level of gsLevels)for(let pc=0;pc<12;pc++)for(const q of Object.keys(cpQualities)){
+  const c=gsChord(pc,q),r=gpPlan([c],{...gpDefaults,level,position:'middle',locks:{}}),v=r.path[0];
+  if(!r.entries[0].relaxed.includes('position')&&(v.min<4||v.max>8))return c.label+' '+level+' '+v.positions}return ''})()`),'');
+});
