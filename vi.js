@@ -21,6 +21,9 @@ Chord shapes, fingerings and smooth changes.|Thế bấm, ngón tay và chuyển
 Find one chord in five places on the neck.|Tìm một hợp âm ở năm vị trí trên cần đàn.
 Build and practise original solo phrases.|Tạo và tập các câu solo nguyên bản.
 Build a guitar solo|Tạo câu solo guitar
+This song does not use 4 beats per bar, so it was not turned into a solo: that would change its timing. Solo Builder writes 4/4 only.|Bài này không dùng 4 phách mỗi ô nhịp nên chưa được chuyển thành solo, vì làm vậy sẽ đổi nhịp điệu. Công cụ solo chỉ viết nhịp 4/4.
+Some chart lines cannot be timed for a solo: a chord is unreadable, or a bar holds more than four chords.|Một số dòng hợp âm không thể chia nhịp cho solo: có hợp âm không đọc được, hoặc một ô nhịp có hơn bốn hợp âm.
+Solo Builder writes 4/4 only. Set 4 beats per bar to build a solo from this progression.|Công cụ solo chỉ viết nhịp 4/4. Đặt 4 phách mỗi ô nhịp để tạo solo từ vòng này.
 Progressions|Vòng hợp âm
 Guitar tools|Công cụ guitar
 Bass tools|Công cụ bass
