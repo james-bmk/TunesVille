@@ -40,18 +40,18 @@ const ciQualities={
 const ciFamily=q=>['','6','69','add9','add11'].includes(q)?'major':['maj7','maj9','maj13'].includes(q)?'major7':['m','m6','madd9','m7','m9','m11','m13'].includes(q)?'minor':['7','9','13','11','7b9','7#9'].includes(q)?'dominant':q==='5'?'power':q;
 // Next chords: [semitones above this root, quality, English, Vietnamese]. Q stands for the selected quality.
 const ciNext={
- major:[[5,'','Down a fifth. This root becomes the 5th of the new chord.','Xuống quãng 5. Nốt gốc này thành quãng 5 của hợp âm mới.'],[7,'7','To the V7, which builds tension back to here.','Sang V7, tạo sức căng kéo về đây.'],[9,'m','To the relative minor: two chord notes stay.','Sang thứ song song: hai nốt giữ nguyên.']],
- major7:[[5,'maj7','A gentle I to IV move; this root stays as the 5th.','Bước I sang IV nhẹ nhàng; nốt gốc ở lại làm quãng 5.'],[9,'m7','To vi7: three notes stay.','Sang vi7: ba nốt giữ nguyên.'],[2,'m7','Up a step to ii7, the start of a way back.','Lên một bậc tới ii7, mở đầu đường quay về.']],
- minor:[[5,'7','As ii to V: this root becomes the 5th of the dominant.','Như ii sang V: nốt gốc thành quãng 5 của hợp âm át.'],[8,'','Down a major third: shared notes make it smooth.','Xuống quãng 3 trưởng: nhiều nốt chung nên mượt.'],[5,'m','Minor i to iv: darker, with the root kept on top.','i sang iv thứ: trầm hơn, giữ lại nốt gốc.']],
- dominant:[[5,'maj7','Resolves down a fifth: the 3rd rises a half step and the ♭7 falls a half step.','Giải quyết xuống quãng 5: quãng 3 lên nửa cung, ♭7 xuống nửa cung.'],[5,'m7','The same pull into a minor chord.','Cùng sức kéo đó về một hợp âm thứ.'],[2,'m','A surprise turn instead of going home.','Rẽ bất ngờ thay vì về chủ âm.']],
+ major:[[5,'','Down a fifth. This root becomes the 5th of the new chord.','Xuống quãng 5. Nốt gốc này thành quãng 5 của hợp âm mới.'],[7,'7','To the V7, which builds tension back to here.','Sang V7, tạo sức căng kéo về đây.'],[9,'m','To the relative minor, a close neighbour.','Sang thứ song song, một hợp âm rất gần.']],
+ major7:[[5,'maj7','A gentle I to IV move; this root stays as the 5th.','Bước I sang IV nhẹ nhàng; nốt gốc ở lại làm quãng 5.'],[9,'m7','To vi7, a close neighbour.','Sang vi7, một hợp âm rất gần.'],[2,'m7','Up a step to ii7, the start of a way back.','Lên một bậc tới ii7, mở đầu đường quay về.']],
+ minor:[[5,'7','As ii to V: this root becomes the 5th of the dominant.','Như ii sang V: nốt gốc thành quãng 5 của hợp âm át.'],[8,'','Down a major third: shared notes make it smooth.','Xuống quãng 3 trưởng: nhiều nốt chung nên mượt.'],[5,'m','Minor i to iv: this root stays as the 5th of the new chord.','i sang iv thứ: nốt gốc ở lại làm quãng 5 của hợp âm mới.']],
+ dominant:[[5,'maj7',c=>c.labels.includes('3')?['Resolves down a fifth: the 3rd rises a half step and the ♭7 falls a half step.','Giải quyết xuống quãng 5: quãng 3 lên nửa cung, ♭7 xuống nửa cung.']:['Moves down a fifth. With no 3rd the pull is softer: the ♭7 falls a half step and the 11th is already the new root.','Xuống quãng 5. Không có quãng 3 nên sức kéo nhẹ hơn: ♭7 xuống nửa cung, quãng 11 đã là nốt gốc mới.']],[5,'m7','The same root movement into a minor chord: the ♭7 falls a whole step.','Cùng bước nốt gốc đó về một hợp âm thứ: ♭7 xuống một cung.'],[2,'m','A surprise turn instead of going home.','Rẽ bất ngờ thay vì về chủ âm.']],
  power:[[5,'5','Up a fourth: a basic rock move.','Lên quãng 4: bước rock cơ bản.'],[10,'5','Down a whole step: a heavier rock colour.','Xuống một cung: màu rock nặng hơn.']],
- sus2:[[0,'','The 2nd moves up to the 3rd and settles.','Quãng 2 lên quãng 3 và yên lại.'],[5,'','Move on while keeping the open sound.','Đi tiếp mà vẫn giữ âm thanh thoáng.']],
- sus4:[[0,'','The 4th falls a half step to the 3rd.','Quãng 4 xuống nửa cung về quãng 3.'],[5,'','Move on without ever stating major or minor.','Đi tiếp mà không xác định trưởng hay thứ.']],
+ sus2:[[0,'','The 2nd moves up to the 3rd and settles.','Quãng 2 lên quãng 3 và yên lại.'],[5,'','Up a fourth: this root becomes the 5th, and the new chord is clearly major.','Lên quãng 4: nốt gốc thành quãng 5, và hợp âm mới rõ màu trưởng.']],
+ sus4:[[0,'','The 4th falls a half step to the 3rd.','Quãng 4 xuống nửa cung về quãng 3.'],[5,'','Up a fourth: this root becomes the 5th, and the new chord is clearly major.','Lên quãng 4: nốt gốc thành quãng 5, và hợp âm mới rõ màu trưởng.']],
  '7sus4':[[0,'7','The 4th falls to the 3rd, sharpening the pull.','Quãng 4 xuống quãng 3, sức kéo rõ hơn.'],[5,'maj7','Resolve softly, straight home.','Giải quyết mềm, về thẳng chủ âm.']],
  dim:[[1,'m','The root rises a half step into a minor chord.','Nốt gốc lên nửa cung vào hợp âm thứ.'],[1,'','The same half-step lift into a major chord.','Cũng bước nửa cung đó vào hợp âm trưởng.']],
  dim7:[[1,'m7','Passing upward: every note has a short way to go.','Lướt lên: mỗi nốt chỉ đi một đoạn ngắn.'],[1,'','A dramatic half-step resolution.','Giải quyết nửa cung đầy kịch tính.']],
  m7b5:[[5,'7','The minor-key iiø to V.','Bước iiø sang V của tông thứ.'],[5,'7b9','The same move with a darker V.','Cùng bước đó với V tối hơn.']],
- aug:[[5,'','The raised 5th continues up to the next chord’s 3rd.','Quãng 5 tăng đi tiếp lên quãng 3 của hợp âm sau.'],[0,'6','The raised 5th rises again to the 6th.','Quãng 5 tăng lên tiếp thành quãng 6.']],
+ aug:[[5,'','The raised 5th continues up to the next chord’s 3rd.','Quãng 5 tăng đi tiếp lên quãng 3 của hợp âm sau.'],[0,'6','The raised 5th rises a half step to the 6th.','Quãng 5 tăng lên nửa cung thành quãng 6.']],
  mmaj7:[[0,'m7','The major 7th steps down: a descending inner line.','Quãng 7 trưởng bước xuống: bè giữa đi xuống.'],[5,'7','Move to the IV7 for a soul colour.','Sang IV7 tạo màu soul.']]
 };
 // Chords that often come just before: [semitones above this root, quality].
@@ -72,6 +72,8 @@ const ciExamples={
  aug:[[[0,''],[0,null],[0,'6'],[0,'7']],[[0,null],[5,''],[7,'7'],[0,'']]],
  mmaj7:[[[0,'m'],[0,null],[0,'m7'],[0,'m6']],[[0,null],[0,'m7'],[5,'7'],[0,'m']]]
 };
+// The home key of each example above, as [semitones from the selected chord's root, minor].
+const ciExampleKeys={major:[[0],[0]],major7:[[0],[0]],minor:[[10],[0,true]],dominant:[[5],[0]],power:[[0,true],[0,true]],sus2:[[0],[0]],sus4:[[0],[0]],'7sus4':[[5],[5]],dim:[[11],[1]],dim7:[[11],[1,true]],m7b5:[[10,true],[10,true]],aug:[[0],[0]],mmaj7:[[0,true],[0,true]]};
 // The Progression Builder reads song chords only; anything else is sent as this close, simpler chord.
 const ciSimpler={add11:'add9','69':'6','7b9':'7','7#9':'7','11':'7sus4',m11:'m9','13':'9',maj13:'maj9',m13:'m9'};
 const ciBuildable=q=>flOwn(songQualities,q)?q:ciSimpler[q];
@@ -150,22 +152,31 @@ function ciContext(c){
  return {key,inKey,roman,roles};
 }
 // Scales on the chord's root that contain its notes (a perfect 5th may be missing), with notes to treat with care.
+// Complete scales made of the selected key's notes lead, then the usual choice for the chord type.
 function ciScalesFor(c){
- const need=c.pcs.filter((p,i)=>c.labels[i]!=='5'||c.pcs.length<4),out=[];
+ const need=c.pcs.filter((p,i)=>c.labels[i]!=='5'||c.pcs.length<4),key=ciKeyInfo().pcs,out=[];
  for(const [en,vi,steps] of ciScales){
   const pcs=steps.map(s=>ciMod(c.pc+s));if(!need.every(p=>pcs.includes(p)))continue;
   const care=pcs.filter(p=>!c.pcs.includes(p)&&c.pcs.some(t=>ciMod(p-t)===1));
-  out.push({name:[en,vi],pcs,care,lacks:c.pcs.filter(p=>!pcs.includes(p))});
+  out.push({name:[en,vi],pcs,care,lacks:c.pcs.filter(p=>!pcs.includes(p)),inKey:pcs.every(p=>key.includes(p))});
  }
- // The usual first choice for the chord type leads, then the scales with the fewest clashing notes.
  const usual=c.q==='7sus4'?'Mixolydian':{major:'Major (Ionian)',major7:'Major (Ionian)',minor:'Dorian',dominant:'Mixolydian',m7b5:'Locrian',dim:'Locrian',dim7:'Whole–half diminished',aug:'Whole tone',mmaj7:'Melodic minor',sus2:'Major (Ionian)',sus4:'Mixolydian',power:'Minor pentatonic'}[ciFamily(c.q)];
- const rank=s=>s.name[0]===usual?-1:s.lacks.length*10+s.care.length;
- return out.sort((a,b)=>rank(a)-rank(b));
+ const rank=s=>[s.lacks.length,s.inKey?0:1,s.inKey&&s.pcs.length<7?1:0,s.name[0]===usual?0:1,s.care.length];
+ return out.sort((a,b)=>{const x=rank(a),y=rank(b),i=x.findIndex((v,n)=>v!==y[n]);return i<0?0:x[i]-y[i]});
 }
+const ciScaleName=(c,s)=>c.rootName+' '+ciT(...s.name);
+const ciScaleNotes=(c,s)=>(s.inKey?ciT('in key','trong tông'):ciT('outside key','ngoài tông'))+(s.lacks.length?ciT('; no ','; không có ')+ciNames(c,s.lacks)+ciT(', the chord’s 5th',', quãng 5 của hợp âm'):'');
 // An example progression as chords the Builder can read.
 function ciExample(c,index){
  const moves=ciExamples[ciFamily(c.q)][index];if(!moves)return null;
  return moves.map(([step,q])=>cpChord(ciMod(c.pc+step),ciBuildable(q??c.q)));
+}
+
+// The example's key and the chords that step outside it.
+function ciExampleKey(c,index){
+ const [step,minor=false]=ciExampleKeys[ciFamily(c.q)][index],pc=ciMod(c.pc+step),tonic=(minor?thMinor:thCircle).find(n=>songPC(n)===pc),pcs=thNotes(tonic,theoryModes[minor?5:0]).map(songPC);
+ const outside=ciExample(c,index).filter(x=>!ciWithin(x,pcs)).map(x=>x.label+' ('+ciNames(x,x.pcs.filter(p=>!pcs.includes(p)))+')');
+ return {pc,minor,name:tonic+' '+(minor?ciT('minor','thứ'):ciT('major','trưởng')),outside:[...new Set(outside)]};
 }
 
 // ---------- Actions ----------
@@ -217,7 +228,7 @@ function ciOpen(host){
 function ciSend(host,index){
  const c=ciSelected(host),chords=ciExample(c,index);if(!chords)return;
  if(builder.items.length&&!confirm(ciT('Replace the current Builder loop with this example?','Thay vòng hợp âm đang có trong Builder bằng vòng mẫu này?')))return;
- ciStop(host);builderStop(false);builder.key=ciKey;builder.mode=ciMinor?'minor':'major';builder.title=ciT('Example with ','Vòng mẫu với ')+c.label;builder.items=chords.map(x=>({chord:x.raw}));builderPersist();go('builder');
+ const key=ciExampleKey(c,index);ciStop(host);builderStop(false);builder.key=key.pc;builder.mode=key.minor?'minor':'major';builder.title=ciT('Example with ','Vòng mẫu với ')+c.label;builder.items=chords.map(x=>({chord:x.raw}));builderPersist();go('builder');
 }
 function ciCircle(host){ciStop(host);thIndex=ciIndexOfKey();thIsMinor=ciMinor;thTab='circle';go('theory');}
 
@@ -240,13 +251,14 @@ function ciWhen(host,c){
  '<div class="ci-fields">'+ciSelectBox('ciKey',ciT('In the key of','Trong tông'),"ciSetKey('"+host+"',this.value)",opts(keys,ciKey))+ciSelectBox('ciMode',ciT('Major or minor','Trưởng hay thứ'),"ciSetMode('"+host+"',this.value)",opts([['major',ciT('Major','Trưởng')],['minor',ciT('Minor','Thứ')]],ciMinor?'minor':'major'))+'</div>'+
  '<p class="ci-verdict" role="status"><b>'+escapeHTML(c.label+' · '+x.roman+' · '+x.key.name)+'</b><br>'+(x.inKey?ciT('Diatonic: every note is in the key.','Thuộc tông (diatonic): mọi nốt đều nằm trong tông.'):ciT('Non-diatonic: ','Ngoài tông (non-diatonic): ')+escapeHTML(c.pcs.filter(p=>!x.key.pcs.includes(p)).map(p=>ciName(c,p)).join(', '))+ciT(' is outside the key.',' nằm ngoài tông.'))+'</p>'+
  '<p>'+ciT('It could work as:','Có thể đóng vai:')+'</p>'+ciList(x.roles)+
- '<p>'+ciT('Scales to try: ','Âm giai nên thử: ')+escapeHTML(scales.map(s=>c.rootName+' '+ciT(...s.name)).join(', ')||ciT('use the chord notes','dùng các nốt hợp âm'))+'. <span class="small">'+ciT('Starting points only; the song decides.','Chỉ là điểm bắt đầu; bài nhạc mới quyết định.')+'</span></p>';
+ '<p>'+ciT('Scales to try:','Âm giai nên thử:')+'</p>'+ciList(scales.length?scales.map(s=>ciScaleName(c,s)+' ('+ciScaleNotes(c,s)+')'):[ciT('Use the chord notes.','Dùng các nốt hợp âm.')])+'<p class="small">'+ciT('“In key” means every note of the scale is in '+x.key.name+'. Starting points only; the song decides.','“Trong tông” nghĩa là mọi nốt của âm giai đều thuộc '+x.key.name+'. Chỉ là điểm bắt đầu; bài nhạc mới quyết định.')+'</p>';
 }
 function ciTogether(host,c){
  const family=ciFamily(c.q),key=ciKeyInfo(),mark=x=>ciWithin(x,key.pcs)?ciT('in key','trong tông'):ciT('outside key','ngoài tông');
  const before=ciBefore[family].map(([s,q],i)=>ciChip(host,cpChord(ciMod(c.pc+s),q),'ciBefore'+i,mark(cpChord(ciMod(c.pc+s),q)))).join('');
- const next=ciNext[family].map(([s,q,en,vi],i)=>{const n=cpChord(ciMod(c.pc+s),q),kept=c.pcs.filter(p=>n.pcs.includes(p));return '<li>'+ciChip(host,n,'ciNext'+i,mark(n))+'<span>'+escapeHTML(ciT(en,vi))+' <small>'+ciT('Shared notes: ','Nốt chung: ')+escapeHTML(kept.length?ciNames(c,kept):ciT('none','không có'))+'</small></span></li>';}).join('');
- const examples=[0,1].map(i=>{const chords=ciExample(c,i);return '<div class="ci-example"><p><b>'+escapeHTML(chords.map(x=>x.label).join(' – '))+'</b></p>'+ciButton(ciT('Send to Progression Builder','Gửi sang Vòng hợp âm'),"ciSend('"+host+"',"+i+')','ciSend'+i)+'</div>';}).join('');
+ const next=ciNext[family].map(([s,q,en,vi],i)=>{const n=cpChord(ciMod(c.pc+s),q),kept=c.pcs.filter(p=>n.pcs.includes(p)),why=typeof en==='function'?en(c):[en,vi];return '<li>'+ciChip(host,n,'ciNext'+i,mark(n))+'<span>'+escapeHTML(ciT(...why))+' <small>'+ciT('Shared notes','Nốt chung')+' ('+kept.length+'): '+escapeHTML(kept.length?ciNames(c,kept):ciT('none','không có'))+'</small></span></li>';}).join('');
+ const examples=[0,1].map(i=>{const chords=ciExample(c,i),x=ciExampleKey(c,i),other=x.pc!==ciKey||x.minor!==ciMinor;
+  return '<div class="ci-example"><p><b>'+escapeHTML(chords.map(y=>y.label).join(' – '))+'</b><br><small>'+escapeHTML(ciT('Key: ','Tông: ')+x.name+(other?ciT(', not the selected '+key.name,', khác tông đang chọn '+key.name):'')+(x.outside.length?ciT('. Outside this key: ','. Ngoài tông này: ')+x.outside.join(', '):''))+'</small></p>'+ciButton(ciT('Send to Progression Builder','Gửi sang Vòng hợp âm'),"ciSend('"+host+"',"+i+')','ciSend'+i)+'</div>';}).join('');
  return '<p>'+ciT('Often comes before it:','Thường đứng trước:')+'</p><div class="ci-row">'+before+'</div>'+
  '<p>'+ciT('Try next (tap to open):','Thử đi tiếp (chạm để mở):')+'</p><ul class="ci-next">'+next+'</ul>'+
  '<p>'+ciT('Short examples:','Ví dụ ngắn:')+'</p>'+examples+
@@ -279,7 +291,7 @@ function ciAdvanced(host,c){
  const scales=ciScalesFor(c);
  return '<p>'+ciT('Half steps above the root: ','Số nửa cung tính từ nốt gốc: ')+escapeHTML(c.ints.map((v,i)=>ciName(c,c.pcs[i])+' '+v).join(' · '))+'</p>'+
  '<p>'+ciT('Inversions (slash chords): ','Thế đảo (hợp âm có gạch chéo): ')+escapeHTML(c.pcs.slice(1).map(p=>c.label+'/'+ciName(c,p)).join(', '))+'. <span class="small">'+ciT('The note after / is the lowest.','Nốt sau dấu / là nốt thấp nhất.')+'</span></p>'+
- '<p>'+ciT('Scales containing the chord:','Các âm giai chứa hợp âm này:')+'</p>'+ciList(scales.map(s=>c.rootName+' '+ciT(...s.name)+(s.lacks.length?ciT(' (leave out the 5th, ',' (bỏ quãng 5, ')+ciNames(c,s.lacks)+')':'')+(s.care.length?ciT(' (pass quickly over ',' (chỉ lướt qua ')+s.care.map(p=>ciName(c,p)).join(', ')+')':'')))+
+ '<p>'+ciT('Scales containing the chord:','Các âm giai chứa hợp âm này:')+'</p>'+ciList(scales.map(s=>ciScaleName(c,s)+' ('+ciScaleNotes(c,s)+(s.care.length?ciT('; pass quickly over ','; chỉ lướt qua ')+s.care.map(p=>ciName(c,p)).join(', '):'')+')'))+
  '<div class="ci-row">'+ciButton(ciT('See this key on the circle of fifths','Xem tông này trên vòng quãng 5'),"ciCircle('"+host+"')",'ciCircle','ghost')+'</div>';
 }
 function ciPanel(host){

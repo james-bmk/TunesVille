@@ -1514,7 +1514,7 @@ test('Chord Intelligence rejects bad input, stays escaped, stores nothing and ha
  assert.equal(run('JSON.stringify([ciKey,ciOther.offset,ciOther.q,cpRoot,cpQuality])'),'[0,0,"add9",0,""]');
  assert.doesNotMatch(run("ciPanel('piano')+ciPanel('guitar')"),/<img|onclick="[^"]*&/);
  assert.equal(JSON.stringify([...storage]),before,'viewing and bad input write nothing');
- ctx.confirm=()=>false;run("cpRoot=0;cpQuality='13';ciKey=5;ciSend('piano',0)");assert.equal(run('builder.items[0].degree'),0,'declined, nothing replaced');
+ ctx.confirm=()=>false;run("cpRoot=0;cpQuality='13';ciKey=2;ciSend('piano',0)");assert.equal(run('builder.items[0].degree'),0,'declined, nothing replaced');
  ctx.confirm=()=>true;run("ciSend('piano',0)");
  assert.equal(run('page'),'builder');assert.equal(run('JSON.stringify([builder.key,builder.mode,builder.items.map(x=>x.chord)])'),'[5,"major",["Gm7","C9","Fmaj7"]]');
  assert.equal(run('builder.items.map(x=>builderEntry(x).quality.label).join()'),'Gm7,C9,Fmaj7');
@@ -1536,5 +1536,38 @@ test('Chord Intelligence sits in both chord tools, opens the other one and stops
 test('Chord Intelligence lists the usual scale first and says when a scale drops the 5th',()=>{
  const {run}=ciBoot();
  for(const [q,name] of [['','Major (Ionian)'],['m7','Dorian'],['7','Mixolydian'],['maj7','Major (Ionian)'],['m7b5','Locrian']])assert.equal(run(`ciScalesFor(cpChord(0,'${q}'))[0].name[0]`),name);
- assert.match(run("ciAdvanced('piano',cpChord(0,'7'))"),/C Whole tone \(leave out the 5th, G\)/);
+ assert.match(run("ciAdvanced('piano',cpChord(0,'7'))"),/C Whole tone \(outside key; no G, the chord’s 5th/);
+});
+test('Chord scale suggestions follow the selected key and label what falls outside it or is missing',()=>{
+ const {run}=ciBoot();
+ const first=(q,key,minor)=>run(`ciKey=${key};ciMinor=${minor};(s=>s.name[0]+'|'+s.inKey)(ciScalesFor(cpChord(0,'${q}'))[0])`);
+ assert.equal(first('maj7',7,false),'Lydian|true');assert.equal(first('maj7',0,false),'Major (Ionian)|true');
+ assert.equal(first('7',5,false),'Mixolydian|true');assert.equal(first('m7',8,false),'Phrygian|true');assert.equal(first('m7',10,false),'Dorian|true');
+ run('ciKey=7;ciMinor=false');const when=run("ciWhen('piano',cpChord(0,'maj7'))");
+ assert.ok(when.indexOf('C Lydian (in key)')<when.indexOf('C Major (Ionian) (outside key)'));
+ run('ciKey=0');assert.match(run("ciWhen('piano',cpChord(0,'7'))"),/outside key; no G, the chord’s 5th|C Mixolydian \(outside key\)/);
+ run("uiLang='vi';ciKey=7");assert.match(run("ciWhen('piano',cpChord(0,'maj7'))"),/C Lydian \(trong tông\)/);
+});
+test('Chord examples carry their own key, name departures and send that key to the Builder',()=>{
+ const {run,ctx}=ciBoot();ctx.confirm=()=>true;
+ run("cpRoot=9;cpQuality='m7';ciKey=0;ciMinor=false;ciSend('piano',0)");
+ assert.equal(run('JSON.stringify([builder.key,builder.mode,builder.items.map(x=>x.chord)])'),'[7,"major",["Am7","D7","Gmaj7"]]');
+ assert.match(run("ciTogether('piano',cpChord(9,'m7'))"),/Key: G major, not the selected C major/);
+ assert.match(run("ciTogether('piano',cpChord(0,'7'))"),/Outside this key: C7 \(B♭\), F7 \(E♭\)/);
+ const bad=run(`(()=>{for(const q of Object.keys(cpQualities))for(let pc=0;pc<12;pc++)for(const i of [0,1]){const c=cpChord(pc,q),x=ciExampleKey(c,i),chords=ciExample(c,i),pcs=thNotes((x.minor?thMinor:thCircle).find(n=>songPC(n)===x.pc),theoryModes[x.minor?5:0]).map(songPC);
+   if(!chords.some(y=>y.pc===x.pc))return 'no home chord '+c.label+' '+i;
+   for(const y of chords)if(!y.pcs.every(p=>pcs.includes(p))&&!x.outside.some(o=>o.startsWith(y.label+' (')))return 'unflagged '+c.label+' '+y.label}return ''})()`);
+ assert.equal(bad,'');
+});
+test('Chord transition reasons fit the chord quality and count shared notes',()=>{
+ const {run}=ciBoot();
+ const text=(q,pc=0)=>run(`ciTogether('piano',cpChord(${pc},'${q}'))`);
+ assert.match(text('11'),/With no 3rd the pull is softer/);assert.doesNotMatch(text('11'),/the 3rd rises/);assert.match(text('7'),/the 3rd rises a half step/);
+ for(const q of ['sus2','sus4']){assert.doesNotMatch(text(q),/without ever stating|keeping the open sound/);assert.match(text(q),/clearly major/);}
+ assert.match(text('6'),/Shared notes \(3\): C E A/);assert.match(text(''),/Shared notes \(2\): C E/);
+ assert.doesNotMatch(run('JSON.stringify(Object.values(ciNext).flat().map(x=>[x[2],x[3]]))'),/two |three |hai nốt|ba nốt/);
+ // Every claim about a 3rd is only made for chords that have one.
+ const bad=run(`(()=>{for(const q of Object.keys(cpQualities)){const c=cpChord(0,q);for(const [s,nq,en,vi] of ciNext[ciFamily(q)]){const why=typeof en==='function'?en(c):[en,vi];if(/the 3rd rises/.test(why[0])&&!c.labels.includes('3'))return q}}return ''})()`);
+ assert.equal(bad,'');
+ run("uiLang='vi'");assert.match(text('11'),/Không có quãng 3/);assert.match(text('6'),/Nốt chung \(3\)/);
 });
