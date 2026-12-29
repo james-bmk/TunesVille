@@ -106,8 +106,8 @@ function pianoSetRange(v){pianoOctaves=v;pianoStart=Math.floor(pianoRoot/12)*12-
 function pianoSetPick(v){pianoPickRoot=v;pianoGuided=-1;pianoGuideDone=false;pianoStatus='';pianoRender()}
 function pianoShift(v){pianoReset();const next=pianoStart+v*12;if(next<24||next>108-pianoOctaves*12)return;pianoStart=next;pianoRoot=Math.max(pianoStart,Math.min(pianoStart+(pianoOctaves-1)*12+11,pianoRoot+v*12));pianoKeepRange();pianoRender(false)}
 // Percussive additive synthesis with a decaying harmonic envelope.
-function pianoSound(m,dur=.9,volume=.15){
- try{const a=audio(),t=a.currentTime,master=a.createGain(),f=440*2**((m-69)/12);master.gain.setValueAtTime(.0001,t);master.gain.exponentialRampToValueAtTime(volume,t+.012);master.gain.exponentialRampToValueAtTime(Math.max(.004,volume*.18),t+Math.min(.18,dur*.4));master.gain.exponentialRampToValueAtTime(.0001,t+dur);master.connect(a.destination);
+function pianoSound(m,dur=.9,volume=.15,when){
+ try{const a=audio(),t=when??a.currentTime,master=a.createGain(),f=440*2**((m-69)/12);master.gain.setValueAtTime(.0001,t);master.gain.exponentialRampToValueAtTime(volume,t+.012);master.gain.exponentialRampToValueAtTime(Math.max(.004,volume*.18),t+Math.min(.18,dur*.4));master.gain.exponentialRampToValueAtTime(.0001,t+dur);master.connect(a.destination);
  const playing=[];const voice={stop:()=>{const now=a.currentTime;try{master.gain.cancelScheduledValues(now);master.gain.setTargetAtTime(.0001,now,.018);playing.forEach(o=>{try{o.stop(now+.06)}catch{}})}catch{}}};pianoVoices.add(voice);
  [1,2,3,4,5,6].forEach((harm,i)=>{const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=f*harm*Math.sqrt(1+.00009*harm*harm);g.gain.setValueAtTime([1,.42,.22,.12,.07,.025][i],t);g.gain.exponentialRampToValueAtTime(.001,t+dur*(1-i*.10));o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.03);playing.push(o);o.onended=()=>{o.disconnect();g.disconnect();if(i===0){pianoVoices.delete(voice);try{master.disconnect()}catch{}}}});return true;
  }catch{toast('Audio is not available in this browser.');return false}

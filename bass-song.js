@@ -28,6 +28,7 @@ let bsPrefs={...bsDefaults};
 try{bsPrefs=bsCleanPrefs(JSON.parse(localStorage.getItem(bsPrefsKey)||'null'))}catch{}
 function bsSavePrefs(){try{localStorage.setItem(bsPrefsKey,JSON.stringify(bsPrefs))}catch{}}
 // Session state: what is open and anything handed over from another page. Never stored as is.
+// `fresh` re-reads a song's saved key.
 let bsS={id:'',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0};
 
 // ---------- Song data ----------
@@ -54,28 +55,30 @@ function bsStored(id){
  return {sig:'',beats:{},bpm:null};
 }
 function bsKeyOf(label){const c=parseSongChord(label);return c?{key:c.pc,mode:c.q.startsWith('m')&&!c.q.startsWith('maj')?'minor':'major'}:{key:0,mode:'major'};}
-// Builds the open source into transposed chords with their lengths. Reading never writes.
-function bsData(){
- const id=bsS.id||bsPrefs.source;let title='',meter=4,bpm=80,raw=[],unreadable=[],crowded=[],key=null;
+// Builds a source into transposed chords with their lengths. Reading never writes.
+// Play Along and the piano Accompaniment share it; `use` is what the calling page has chosen.
+// `store` names the record that keeps this source's chord lengths and tempo.
+function bsRead(id,use){
+ const store=use.store||id;let title='',meter=4,bpm=80,raw=[],unreadable=[],crowded=[],key=null;
  if(id==='builder'){
   const beats=builder.beats;title=builder.title.trim()||bfT('Your progression','Vòng hợp âm của bạn');
   meter={2:4,3:3,4:4,6:6,8:4}[beats]||4;bpm=builder.bpm;
   builder.items.forEach(x=>{const e=builderEntry(x);if(e.quality)raw.push({raw:e.raw,section:'',beats,known:true});else unreadable.push(e.raw)});
   key={key:builder.key,mode:flOwn(bfScaleModes,builder.mode)?builder.mode:'major'};
  }else if(id==='manual'){
-  title=bfT('Your chords','Hợp âm của bạn');meter=bsS.meter||bsPrefs.meter;
-  ({chords:raw,unreadable,crowded}=bsChartChords(bsPrefs.chart,meter));
-  key=bsPrefs.key>=0?{key:bsPrefs.key,mode:bsPrefs.minor?'minor':'major'}:raw.length?bsKeyOf(raw[0].raw):bsKeyOf('C');
+  title=bfT('Your chords','Hợp âm của bạn');meter=use.meter||use.chartMeter;
+  ({chords:raw,unreadable,crowded}=bsChartChords(use.chart,meter));
+  key=use.key>=0?{key:use.key,mode:use.minor?'minor':'major'}:raw.length?bsKeyOf(raw[0].raw):bsKeyOf('C');
  }else{
   const song=songAll().find(s=>'song:'+s.id===id);
   if(!song)return {id,title:'',chords:[],problem:bfT('That song is no longer in your songbook. Choose another one.','Bài này không còn trong sổ bài hát. Hãy chọn bài khác.'),meter:4,bpm:80,key:0,mode:'major'};
-  title=song.title;meter=bsS.meter||song.beats;bpm=song.bpm;
+  title=song.title;meter=use.meter||song.beats;bpm=song.bpm;
   ({chords:raw,unreadable,crowded}=bsChartChords(song.chart,bsMeters.includes(meter)?meter:4,song.importKind!=='chorddata'));
   key=bsKeyOf(song.key);
  }
  if(!bsMeters.includes(meter))meter=4;
  const trimmed=raw.length>bsMaxChords;raw=raw.slice(0,bsMaxChords);
- const sig=bsHash(meter+'|'+raw.map(x=>x.raw+':'+x.beats).join(' ')),stored=bsStored(id),shift=bsS.transpose;
+ const sig=bsHash(meter+'|'+raw.map(x=>x.raw+':'+x.beats).join(' ')),stored=bsStored(store),shift=use.transpose||0;
  let start=0;
  const chords=raw.map((x,i)=>{
   const label=transposeSongChord(x.raw,shift),edit=stored.sig===sig&&flOwn(stored.beats,String(i))?stored.beats[i]:null,edited=bsBeatChoices.includes(edit);
@@ -84,8 +87,9 @@ function bsData(){
  });
  const problem=crowded.length?bsCrowded(crowded,meter):unreadable.length?bfT('Fix these chords first, so no timing is lost: ','Hãy sửa các hợp âm này trước để không mất nhịp: ')+unreadable.slice(0,5).join(', ')
   :!chords.length?bfT('There are no chords here yet.','Chưa có hợp âm nào.'):'';
- return {id,title,meter,sig,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(bsS.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
+ return {id,store,title,meter,sig,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(use.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
 }
+const bsData=()=>bsRead(bsS.id||bsPrefs.source,{transpose:bsS.transpose,meter:bsS.meter,bpm:bsS.bpm,chart:bsPrefs.chart,chartMeter:bsPrefs.meter,key:bsPrefs.key,minor:bsPrefs.minor});
 
 // ---------- Groove and fill planning ----------
 const bsTone=(c,labels)=>{const i=c.labels.findIndex(l=>labels.includes(l));return i<0?null:c.pcs[i];};
@@ -147,10 +151,42 @@ const bsOptions=()=>({...bsPrefs,from:bsS.from,to:bsS.to??undefined});
 let bsSong=null,bsLine=null;
 function bsBuild(){bsSong=bsData();bsLine=bsPlan(bsSong,bsOptions());return bsLine;}
 
-// ---------- Playback ----------
+// ---------- Audio-clock transport, shared with the piano Accompaniment ----------
 // Notes are scheduled a little ahead on the audio clock, with every time worked out from one origin,
-// so late timers never add up to drift. One timer and one animation frame exist at most.
-let bsState='stopped',bsTimer=null,bsFrame=null,bsOrigin=0,bsSpt=0,bsAt=0,bsFirst=0,bsQueue=[],bsIndex=0,bsPass=0,bsClicks=new Set(),bsShown=-1,bsLit=-1;
+// so late timers never add up to drift. A run holds one playback: its queue, origin and position.
+// Time starts on a beat. Notes before `first` belong to the chord before and are left out once.
+function bsNewRun(line,queue,{bpm,position,countIn,now}){
+ const spt=60/bpm/bsBeat,first=position<line.total?position:0,at=Math.floor(first/bsBeat)*bsBeat,lead=countIn?line.meter*bsBeat:0,begin=now+.08,clicks=[];
+ // The count-in is one bar leading up to the same place in the song's bar.
+ for(let t=0;t<lead;t+=bsBeat)clicks.push([(line.offset+at-lead+t)%lead===0,begin+t*spt]);
+ const index=queue.findIndex(q=>q.at>=at);
+ return {queue,total:line.total,spt,first,at,origin:begin+(lead-at)*spt,index:index<0?0:index,pass:0,countIn:clicks};
+}
+function bsDue(run,now,loop,emit){
+ for(let guard=0;guard<500;guard++){
+  if(run.index>=run.queue.length){if(!loop)break;run.index=0;run.pass++;}
+  const q=run.queue[run.index],when=run.origin+(run.pass*run.total+q.at)*run.spt;
+  if(when>now+bsAhead)break;
+  run.index++;
+  // A note whose time has already passed is skipped rather than played late.
+  if(when<now-.05)continue;
+  if(q.click===undefined&&run.pass===0&&q.at<run.first)continue;
+  emit(q,when);
+ }
+}
+const bsRunEnded=(run,now)=>now>=run.origin+run.total*run.spt;
+// The position in the section, in ticks; negative while counting in.
+function bsRunTick(run,now,loop){
+ const t=(now-run.origin)/run.spt;
+ if(t<run.at)return t-run.at;
+ return loop?t%run.total:Math.min(t,run.total-.001);
+}
+// Resume from the start of the beat that was interrupted; before the chosen chord has sounded, keep that chord.
+const bsResumeAt=(run,now,loop)=>(now-run.origin)/run.spt<run.first?run.first:Math.floor(Math.max(0,bsRunTick(run,now,loop))/bsBeat)*bsBeat;
+
+// ---------- Playback ----------
+// One timer and one animation frame exist at most.
+let bsState='stopped',bsTimer=null,bsFrame=null,bsRun=null,bsAt=0,bsClicks=new Set(),bsShown=-1,bsLit=-1;
 const bsBpm=()=>Math.max(20,bsSong.bpm*(bsPrefs.slow?.65:1));
 const bsClick=(accent,when)=>{const stop=clickSound(accent,when);if(stop)bsClicks.add({stop,when});};
 function bsSilence(){
@@ -167,45 +203,28 @@ function bsQueueFor(line,click){
 function bsStart(position=0){
  if(!bsLine?.total)return;
  bsSilence();stopSequence();pianoStop(false);
- const a=audio();bsSpt=60/bsBpm()/bsBeat;bsState='playing';
- // Time starts on a beat. Notes before `bsFirst` belong to the chord before and are left out once.
- bsFirst=position<bsLine.total?position:0;bsAt=Math.floor(bsFirst/bsBeat)*bsBeat;
- const lead=bsPrefs.countIn?bsSong.meter*bsBeat:0,begin=a.currentTime+.08;
- bsOrigin=begin+(lead-bsAt)*bsSpt;
- // The count-in is one bar leading up to the same place in the song's bar.
- for(let t=0;t<lead;t+=bsBeat)bsClick((bsLine.offset+bsAt-lead+t)%lead===0,begin+t*bsSpt);
- bsQueue=bsQueueFor(bsLine,bsPrefs.click);bsIndex=bsQueue.findIndex(q=>q.at>=bsAt);if(bsIndex<0)bsIndex=0;bsPass=0;bsLit=-1;
+ const a=audio();bsState='playing';
+ bsRun=bsNewRun(bsLine,bsQueueFor(bsLine,bsPrefs.click),{bpm:bsBpm(),position,countIn:bsPrefs.countIn,now:a.currentTime});
+ bsAt=bsRun.at;bsLit=-1;
+ bsRun.countIn.forEach(([accent,when])=>bsClick(accent,when));
  bsPump();bsDraw();bsButtons();
 }
 function bsPump(){
  if(bsState!=='playing')return;
- const a=audio(),now=a.currentTime;
- for(let guard=0;guard<500;guard++){
-  if(bsIndex>=bsQueue.length){if(!bsPrefs.loop)break;bsIndex=0;bsPass++;}
-  const q=bsQueue[bsIndex],when=bsOrigin+(bsPass*bsLine.total+q.at)*bsSpt;
-  if(when>now+bsAhead)break;
-  bsIndex++;
-  // A note whose time has already passed is skipped rather than played late.
-  if(when<now-.05)continue;
-  if(q.click===undefined&&bsPass===0&&q.at<bsFirst)continue;
+ const now=audio().currentTime;
+ bsDue(bsRun,now,bsPrefs.loop,(q,when)=>{
   if(q.click!==undefined)bsClick(q.click,when);
-  else{const e=bsLine.events[q.n];bfSound(e.midi,e.len*bsSpt*.85,when);}
- }
+  else{const e=bsLine.events[q.n];bfSound(e.midi,e.len*bsRun.spt*.85,when);}
+ });
  bsClicks.forEach(c=>{if(c.when<now-.2)bsClicks.delete(c)});
- if(!bsPrefs.loop&&now>=bsOrigin+bsLine.total*bsSpt){bsStop();return;}
+ if(!bsPrefs.loop&&bsRunEnded(bsRun,now)){bsStop();return;}
  bsTimer=setTimeout(bsPump,bsStep);
 }
-// The position in the section, in ticks; negative while counting in.
-function bsTick(){
- if(bsState!=='playing')return bsAt;
- const t=(audio().currentTime-bsOrigin)/bsSpt;
- if(t<bsAt)return t-bsAt;
- return bsPrefs.loop?t%bsLine.total:Math.min(t,bsLine.total-.001);
-}
+const bsTick=()=>bsState==='playing'?bsRunTick(bsRun,audio().currentTime,bsPrefs.loop):bsAt;
 function bsDraw(){
  if(bsState!=='playing'||page!=='bassplay')return;
  const tick=bsTick(),status=$('#bsStatus');
- if(tick<0){const beat=Math.floor((bsLine.offset+bsAt+tick)/bsBeat),meter=bsSong.meter;if(status)status.textContent=bfT('Count-in: ','Đếm vào: ')+((beat%meter+meter)%meter+1);bsShow(bsSegmentAt(bsFirst));}
+ if(tick<0){const beat=Math.floor((bsLine.offset+bsAt+tick)/bsBeat),meter=bsSong.meter;if(status)status.textContent=bfT('Count-in: ','Đếm vào: ')+((beat%meter+meter)%meter+1);bsShow(bsSegmentAt(bsRun.first));}
  else{
   let n=-1;for(let i=0;i<bsLine.events.length&&bsLine.events[i].at<=tick;i++)n=i;
   bsShow(bsSegmentAt(tick));
@@ -216,10 +235,7 @@ function bsDraw(){
 function bsSegmentAt(tick){let n=0;bsLine.segments.forEach((s,i)=>{if(s.start<=tick)n=i});return n;}
 function bsPause(){
  if(bsState!=='playing')return;
- // Resume from the start of the beat that was interrupted.
- // Before the chosen chord has sounded, keep that chord.
- const early=(audio().currentTime-bsOrigin)/bsSpt<bsFirst;
- bsAt=early?bsFirst:Math.floor(Math.max(0,bsTick())/bsBeat)*bsBeat;
+ bsAt=bsResumeAt(bsRun,audio().currentTime,bsPrefs.loop);
  bsState='paused';bsSilence();bsLit=-1;bsLight(-1);bsButtons();
  const status=$('#bsStatus');if(status)status.textContent=bfT('Paused.','Đã tạm dừng.');
 }
@@ -235,6 +251,9 @@ function bsToggle(){
 }
 // Hidden tabs slow timers down, which would leave gaps, so playback pauses instead.
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&bsState==='playing')bsPause()});
+
+// Called when the page is left: the song's saved key may change elsewhere, so it is read again next time.
+function bsLeave(){bsStop();bsS.fresh=true;}
 
 // ---------- Links with other tools ----------
 function bsOpen(id,handover={}){
@@ -261,8 +280,8 @@ function bsSet(key,value){
  // Tempo changes no notes, so nothing is redrawn and keyboard focus can move on from the field.
  if(key==='bpm'){
   if(bsState==='playing')bsPause();
-  bsS.bpm=flNumber(value,30,240,bsSong.bpm);bsSaveSource(bsSong.id,{bpm:bsS.bpm});bsSong.bpm=bsS.bpm;
-  const input=$('#bs-bpm');if(input)input.value=bsS.bpm;return;
+  const bpm=flNumber(value,30,240,bsSong.bpm);bsS.bpm=bpm;bsSaveSource(bsSong.id,{bpm});bsSong.bpm=bpm;
+  const input=$('#bs-bpm');if(input)input.value=bpm;return;
  }
  bsChange(()=>{
   if(key==='groove'&&flOwn(bsGrooves,value))bsPrefs.groove=value;
@@ -275,11 +294,13 @@ function bsSet(key,value){
  },'#bs-'+key);
 }
 // Lengths and tempo set here are kept per source, in their own key.
-function bsSaveSource(id,{beats,bpm,reset}){
- const stored=bsStored(id),same=stored.sig===bsSong.sig;
+function bsSaveSource(id,{beats,bpm,reset},song=bsSong){
+ const stored=bsStored(id),same=stored.sig===song.sig;
  // A tempo change leaves saved lengths as they are, even ones for an earlier version of the chart.
- const value={v:1,sig:beats?bsSong.sig:stored.sig,beats:beats?{...(same&&!reset?stored.beats:{}),...beats}:stored.beats,bpm:bpm??stored.bpm,base:bpm===undefined?stored.base:bsSong.base};
- try{localStorage.setItem(bsSongPrefix+id,JSON.stringify(value))}catch{toast(bfT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'))}
+ const value={v:1,sig:beats?song.sig:stored.sig,beats:beats?{...(same&&!reset?stored.beats:{}),...beats}:stored.beats,bpm:bpm??stored.bpm,base:bpm===undefined?stored.base:song.base};
+ try{localStorage.setItem(bsSongPrefix+id,JSON.stringify(value))}catch{toast(bfT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'));return;}
+ // A saved tempo is now the newest one: both pages let go of what they held for this record and read it.
+ if(bpm!==undefined){if((bsS.id||bsPrefs.source)===id)bsS.bpm=null;if(paStoreId(paS.id||paPrefs.source)===id)paS.bpm=null;}
 }
 function bsSetBeats(i,value){
  const beats=Number(value);if(!Number.isInteger(i)||!bsSong?.chords[i]||!bsBeatChoices.includes(beats))return;
@@ -412,7 +433,8 @@ const bsSelect=(id,label,change,options)=>'<div class="field"><label for="bs-'+i
 const bsCheck=(key,label)=>'<label class="check"><input type="checkbox" id="bs-'+key+'" '+(bsPrefs[key]?'checked':'')+' onchange="bsSet(\''+key+'\',this.checked)"> '+label+'</label>';
 function bsPage(){
  if(bsState==='stopped'||!bsLine){
-  if(!bsS.id){const song=songAll().find(s=>'song:'+s.id===bsPrefs.source);bsS.id=bsPrefs.source;if(song)bsS.transpose=loadSongTranspose(song);}
+  if(!bsS.id){bsS.id=bsPrefs.source;bsS.fresh=true;}
+  if(bsS.fresh){const song=songAll().find(s=>'song:'+s.id===bsS.id);if(song)bsS.transpose=loadSongTranspose(song);bsS.fresh=false;}
   bsBuild();
  }
  const t=bfT,data=bsSong,chords=data.chords,id=data.id;bsShown=-1;

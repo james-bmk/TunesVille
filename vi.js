@@ -47,6 +47,9 @@ Songs and listening|Bài hát và luyện nghe
 Find notes and follow one scale shape at a time.|Tìm nốt và đi theo từng hình âm giai.
 See which keys make a scale or chord.|Xem phím nào tạo nên âm giai hoặc hợp âm.
 Play chords, change between them and use both hands.|Chơi hợp âm, chuyển hợp âm và dùng cả hai tay.
+Accompaniment|Đệm đàn
+Back a singer: what each hand plays, and when.|Đệm cho người hát: mỗi tay đánh gì và khi nào.
+Accompany on piano|Đệm bằng piano
 Open a chord sheet and see how to play each chord.|Mở bảng hợp âm và xem cách chơi từng hợp âm.
 Choose chords, listen to the loop and save it.|Chọn hợp âm, nghe vòng lặp và lưu lại.
 Practise bass lines and fills that lead into the next chord.|Luyện đường bass và câu fill dẫn sang hợp âm kế tiếp.
@@ -541,7 +544,7 @@ function viTranslate(s){
  return s.replace(t,v);
 }
 for(const line of 'Theory|Nhạc lý\nMusic theory|Nhạc lý ứng dụng\nUnderstand modes, chord relationships and the interactive circle of fifths.|Hiểu các mode, quan hệ hợp âm và vòng tròn quãng 5 tương tác.\nUnderstand this scale|Hiểu âm giai này\nExplore key relationships|Xem quan hệ tông'.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
-const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,.bs-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
+const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,.bs-content,.pa-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
 function viText(node){
  const parent=node.parentElement;if(!parent||parent.closest(viSkip))return;
  const old=viTexts.get(node),now=node.nodeValue,original=old&&now===old.translated?old.original:now;
@@ -573,6 +576,7 @@ function setUiLanguage(lang){
  document.documentElement.lang=uiLang;
  document.querySelectorAll('[data-ui-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.uiLang===uiLang)));
  if(typeof page!=='undefined'&&page==='bassplay'){bsStop();render();}
+ if(typeof page!=='undefined'&&page==='accompany'){paStop();render();}
  if(typeof page!=='undefined'&&(page==='theory'||page==='bassfill'||page==='companion'||page==='gchords'||page==='caged'||page==='solo')){if(page==='bassfill')bfStop(false);render();}
  viApply(document.getElementById('app'));viApply(document.getElementById('toast'));
 }
