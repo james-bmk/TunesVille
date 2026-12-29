@@ -761,3 +761,40 @@ test('changing instrument or page stops playback',()=>{
  run("go('pianohub')");assert.equal(run('builderPlaying'),false);assert.equal(run('builderTimer'),null);
  run("go('ear');pianoSound=()=>{};playEar();pianoVoices.add({stop(){stops++}});go('basshub')");assert.equal(run('stops'),1);assert.equal(run('seqTimers.length'),0);
 });
+// --- Navigation must not write over another tab's data ---
+test('a stale tab navigating between instruments never rewrites a progression saved in another tab',()=>{
+ const shared=new Map(),a=boot({},shared),b=boot({},shared);
+ b.run("builderAdd(0);builderAdd(4);builderTitle('Saved in tab B')");
+ const saved=shared.get('fretlab-builder-v1');
+ assert.equal(JSON.parse(saved).title,'Saved in tab B');assert.equal(JSON.parse(saved).items.length,b.run('builder.items.length'));
+ assert.notEqual(a.run('JSON.stringify(builder.items)'),b.run('JSON.stringify(builder.items)'),'tab A must really be stale');
+ a.run('cancelAnimationFrame=()=>{}');
+ for(const step of ["go('basshub')","go('guitarhub')","go('pianohub')","go('builder')","switchInst('bass')","go('today')"]){a.run(step);assert.equal(shared.get('fretlab-builder-v1'),saved,step);}
+});
+test('a stale tab switching guitar and bass keeps the scores and sessions saved in another tab',()=>{
+ const shared=new Map([['fretlab-data-v1',JSON.stringify({instrument:'guitar',ear:{correct:1,total:2}})]]),a=boot({},shared),b=boot({},shared);
+ b.run("go('ear');answerEar(earQ.answer);answerEar(earQ.answer);earSelected=null;answerEar(earQ.answer);data.sessions.push({date:'2026-12-29',minutes:5,kind:'Technique',instrument:'guitar',time:1});save()");
+ const saved=JSON.parse(shared.get('fretlab-data-v1'));assert.equal(saved.ear.total,4);
+ a.run('cancelAnimationFrame=()=>{}');
+ for(const [step,instrument] of [["go('basshub')",'bass'],["go('guitarhub')",'guitar'],["switchInst('bass')",'bass'],["go('pianohub')",'bass'],["go('guitarhub');go('ear')",'guitar']]){
+  a.run(step);const now=JSON.parse(shared.get('fretlab-data-v1'));
+  assert.deepEqual(now,{...saved,instrument},step);
+ }
+});
+// --- Home shortcuts give shared modules one consistent instrument ---
+const context=run=>run('JSON.stringify([workspace,songInstrumentMode(),builder.instrument,tgInstrument])');
+test('every Home goal shortcut opens with one consistent instrument context',()=>{
+ for(const saved of ['guitar','bass'])for(const [p,w] of [['fretboard',saved],['songs',saved],['builder',saved],['theory',saved],['ear',saved],['companion','piano'],['bassfill','bass']]){
+  const {run,app}=boot({'fretlab-data-v1':JSON.stringify({instrument:saved}),'fretlab-builder-v1':JSON.stringify({instrument:'piano',items:[]})});
+  run(`go('today');go('${p}')`);
+  assert.equal(context(run),JSON.stringify([w,w,w,w]),saved+' saved, Home to '+p);
+  assert.match(app.innerHTML,new RegExp('class="crumb">'+w[0].toUpperCase()+w.slice(1)+' / '),p);
+ }
+});
+test('instrument choices made inside a module survive returning Home',()=>{
+ const {run}=boot();
+ run("go('today');go('builder');builderSet('instrument','piano');go('today');go('builder')");
+ assert.equal(run('builder.instrument'),'piano');
+ run("go('songs');setSongInstrument('bass');go('today');go('songs')");assert.equal(run('songInstrumentMode()'),'bass');
+ run("go('theory');tgInstrument='piano';go('today');go('theory')");assert.equal(run('tgInstrument'),'piano');
+});

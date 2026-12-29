@@ -69,7 +69,7 @@ function builderPage(){
  const selected=entries[builderActive],seconds=entries.length*builder.beats*60/builder.bpm;
  return `${heading('','Progressions','Tap chords to build a loop, then press play.')}
  <div class="builder-layout">
- <section class="card builder-palette"><div class="builder-key field"><label for="builderKey">Key / root note</label><select id="builderKey" onchange="builderSet('key',this.value)">${opts(rootNames.map((n,i)=>[i,n]),builder.key)}</select></div>
+ <section class="card builder-palette"><div class="builder-key field"><label for="builderKey">Key</label><select id="builderKey" onchange="builderSet('key',this.value)">${opts(rootNames.map((n,i)=>[i,n]),builder.key)}</select></div>
  <h2>Chords in this key <span class="tag">${escapeHTML(builderKeyLabel())}</span></h2>
  <div class="builder-chord-grid">${palette.map((p,i)=>`<button class="builder-chord" type="button" onclick="builderAdd(${i})" aria-label="Add ${escapeHTML(p.quality.label)}"><strong>${escapeHTML(p.quality.label)}</strong><span class="builder-roman">${p.roman}</span></button>`).join('')}</div>
  <h3 class="builder-presets-title">Common progressions</h3><div class="builder-presets">${mode.presets.map(p=>`<button type="button" class="btn ghost smallbtn" onclick="builderPreset('${p[0]}')">${p[1]}</button>`).join('')}</div>

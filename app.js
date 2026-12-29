@@ -28,12 +28,18 @@ const icons={home:'<path d="M4 11l8-7 8 7M6 10v10h12V10"/>',bass:'<path d="M9 17
 const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[n]||''}</svg>`;
 const logoMark='<span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 6v8a7 7 0 0 0 14 0V6M16 21v6"/><circle cx="16" cy="11" r="2.5"/></svg></span>';
 let workspace=null;
-const pageWorkspace=p=>p==='basshub'||p==='bassfill'?'bass':p==='pianohub'||p==='piano'||p==='companion'?'piano':p==='guitarhub'?'guitar':p==='fretboard'?inst:p==='today'?null:workspace;
+const pageWorkspace=p=>p==='basshub'||p==='bassfill'?'bass':p==='pianohub'||p==='piano'||p==='companion'?'piano':p==='guitarhub'?'guitar':p==='fretboard'?inst:p==='today'?null:workspace||inst;
+// Update only the instrument preference: a stale tab must not overwrite newer scores or sessions.
+function saveInstrument(i){
+ data.instrument=i;
+ try{const raw=localStorage.getItem('fretlab-data-v1'),stored=raw===null?data:JSON.parse(raw);if(stored&&typeof stored==='object'&&!Array.isArray(stored))localStorage.setItem('fretlab-data-v1',JSON.stringify({...stored,instrument:i}))}catch{}
+}
+// Selecting an instrument is session state. It never rewrites the saved progression.
 function useWorkspace(w){
  if(!workspaces[w]||w===workspace)return;workspace=w;
- if(w!=='piano'&&inst!==w){guidedStep=-1;guideComplete=false;inst=w;shapeString=Math.min(shapeString,tuning[inst].length-1);data.instrument=w;save();}
+ if(w!=='piano'&&inst!==w){guidedStep=-1;guideComplete=false;inst=w;shapeString=Math.min(shapeString,tuning[inst].length-1);saveInstrument(w);}
  songInstrument=w;songVoicing=0;tgInstrument=w;earQ=null;earSelected=null;
- if(builder.instrument!==w){builder.instrument=w;builderPersist();}
+ builder.instrument=w;
 }
 // Disclosure state survives the string re-renders used by every module.
 const foldState={};
@@ -63,14 +69,14 @@ function hubPage(w){
 function render(){
  if(!navs.some(n=>n[0]===page))page='today';
  const w=page==='today'?null:pageWorkspace(page)||inst,hub=w&&page===workspaces[w].hub;
- app.innerHTML=`<div class="app"><aside class="sidebar"><button type="button" class="brand" onclick="go('today')" aria-label="TunesVille Home">${logoMark}<span><b>TunesVille</b><small>Music Studio</small></span></button><nav class="nav" aria-label="Instruments">${navMarkup()}</nav></aside><main class="main"><div class="topbar"><span class="crumb">${w?workspaces[w].label+' / ':''}<strong>${hub?'Workspace':title(page)}</strong></span><div class="topbar-actions">${page==='fretboard'?'<span class="pill">'+(inst==='guitar'?'6 strings · E A D G B E':'4 strings · E A D G')+'</span>':page==='songs'&&songSelectedId&&!songEditing?'<span class="pill">'+cap(songInstrumentMode())+' · Song guide</span>':''}${languagePicker()}</div></div>${w&&!hub?toolNav(w):''}<div id="view">${({today:home,basshub:()=>hubPage('bass'),pianohub:()=>hubPage('piano'),guitarhub:()=>hubPage('guitar'),fretboard:fretPage,piano:pianoPage,companion:cpPage,songs:songsPage,builder:builderPage,bassfill:bfPage,theory:theoryPage,ear:earPage}[page]||home)()}</div></main><nav class="mobilebar" aria-label="Main navigation">${navMarkup()}</nav></div>`;
+ app.innerHTML=`<div class="app"><aside class="sidebar"><button type="button" class="brand" onclick="go('today')" aria-label="TunesVille Home">${logoMark}<span><b>TunesVille</b><small>Music Studio</small></span></button><nav class="nav" aria-label="Instruments">${navMarkup()}</nav></aside><main class="main${w&&!hub?' tool':''}"><div class="topbar"><span class="crumb">${w?workspaces[w].label+' / ':''}<strong>${hub?'Workspace':title(page)}</strong></span><div class="topbar-actions">${page==='fretboard'?'<span class="pill">'+(inst==='guitar'?'6 strings · E A D G B E':'4 strings · E A D G')+'</span>':page==='songs'&&songSelectedId&&!songEditing?'<span class="pill">'+cap(songInstrumentMode())+' · Song guide</span>':''}${languagePicker()}</div></div>${w&&!hub?toolNav(w):''}<div id="view">${({today:home,basshub:()=>hubPage('bass'),pianohub:()=>hubPage('piano'),guitarhub:()=>hubPage('guitar'),fretboard:fretPage,piano:pianoPage,companion:cpPage,songs:songsPage,builder:builderPage,bassfill:bfPage,theory:theoryPage,ear:earPage}[page]||home)()}</div></main><nav class="mobilebar" aria-label="Main navigation">${navMarkup()}</nav></div>`;
  const active=$('.toolnav .on');if(active?.parentElement&&active.parentElement.scrollWidth>active.parentElement.clientWidth)active.parentElement.scrollLeft=active.offsetLeft-active.parentElement.offsetLeft-24;
  if(page==='tools'){updateMetro();updatePractice();updateTunerUI(null)}
  if(page==='piano')pianoRevealRoot();
  if(page==='fretboard'&&window.innerWidth<=950&&fretView==='full')revealFretRoot();
 }
 function go(p){if(!navs.some(n=>n[0]===p))return;const target=pageWorkspace(p);if(page!==p){if(page==='ear')pianoStop(false);if(page==='builder')builderStop(false);if(page==='bassfill')bfStop(false);if(page==='songs'){stopSong();cancelLocalSpotify(false);songImportRequest++;clearTimeout(songFormatTimer);}if(page==='companion')pianoStop(false);if(page==='piano'){pianoStop(false);if(p==='songs'){songInstrument='piano';songVoicing=songPianoVoicingMemory.get(songCurrentChord()?.label)||0;}}stopSequence();if(page==='fretboard'){guidedStep=-1;guideComplete=false;}if(page==='tools'&&p!=='tools'){stopTuner();if(metroRunning)toggleMetro();}page=p;useWorkspace(target);render();window.scrollTo({top:0,behavior:'instant'})}else if(target&&target!==workspace){stopSequence();useWorkspace(target);render();}}
-function switchInst(i){if(!['guitar','bass'].includes(i))return;if(i===inst){if(page==='songs'&&songSelectedId&&!songEditing)setSongInstrument(i);return;}if(page==='piano')pianoReset();if(page==='songs'){stopSong();songVoicing=0;}if(currentPractice()>0){toast('Save or reset your practice session before switching instruments.');go('tools');return;}stopSequence();stopTuner();guidedStep=-1;guideComplete=false;inst=i;if(page==='songs')songInstrument=i;shapeString=Math.min(shapeString,tuning[inst].length-1);data.instrument=i;save();useWorkspace(i);if(page==='lesson')page='course';earQ=null;earSelected=null;render();toast(cap(i)+' mode')}
+function switchInst(i){if(!['guitar','bass'].includes(i))return;if(i===inst){if(page==='songs'&&songSelectedId&&!songEditing)setSongInstrument(i);return;}if(page==='piano')pianoReset();if(page==='songs'){stopSong();songVoicing=0;}if(currentPractice()>0){toast('Save or reset your practice session before switching instruments.');go('tools');return;}stopSequence();stopTuner();guidedStep=-1;guideComplete=false;inst=i;if(page==='songs')songInstrument=i;shapeString=Math.min(shapeString,tuning[inst].length-1);saveInstrument(i);useWorkspace(i);if(page==='lesson')page='course';earQ=null;earSelected=null;render();toast(cap(i)+' mode')}
 function heading(k,h,p){return `<header class="header"><div><h1>${h}</h1><p>${p}</p></div></header>`}
 function stat(label,value,hint){return `<div class="card stat"><span class="small">${label}</span><b>${value}</b><span class="small">${hint}</span></div>`}
 function toolcard(icon,h,desc,p){return `<button class="toolcard" onclick="go('${p}')"><div class="toolicon">${icon}</div><h3>${h}</h3><p>${desc}</p></button>`}
@@ -220,14 +226,15 @@ function fretPage(){
  return `${heading('','Interactive fretboard','Pick a key and a scale, then play the numbered notes.')}
  <section class="card fret-panel shape-panel${scale.includes('arpeggio')?' is-chord':''}">
   <div class="fret-settings">
-   <div class="field"><label for="root">Key / root note</label><select id="root" onchange="setFret('root',this.value)">${opts(rootNames.map((n,i)=>[i,n]),root)}</select></div>
-   <div class="field"><label for="scale">Scale / mode</label><select id="scale" onchange="setFret('scale',this.value)">${opts(Object.keys(scales),scale)}</select></div>
+   <div class="field"><label for="root">Key</label><select id="root" onchange="setFret('root',this.value)">${opts(rootNames.map((n,i)=>[i,n]),root)}</select></div>
+   <div class="field"><label for="scale">Scale</label><select id="scale" onchange="setFret('scale',this.value)">${opts(Object.keys(scales),scale)}</select></div>
    <div class="segmented" aria-label="Fretboard view"><button class="${fretView==='shape'?'selected':''}" aria-pressed="${fretView==='shape'}" onclick="setFret('view','shape')">Shape view</button><button class="${fretView==='full'?'selected':''}" aria-pressed="${fretView==='full'}" onclick="setFret('view','full')">Full neck</button></div>
   </div>
   <div class="shape-toolbar"><h2>${name}</h2><p class="small">Start: ${cap(stringLabel(first.s))} · Fret ${first.f}</p></div>
   <div class="fret-board-top"><span>High strings on top</span>${fretView==='full'?'<button type="button" class="linkbtn fret-center" onclick="revealFretRoot()">Find root</button>':''}<span>Swipe sideways for more frets</span></div>
   ${fretboardHTML(sh)}
-  <div class="shape-actions">${button('Play shape','playScale()')}${button('Stop','stopSequence();clearGuide()','ghost')}${button('Play round trip',"playScale(true)",'secondary')}${button(guidedStep>=0?'Restart guided practice':'Guided practice','startGuide()','secondary')}</div>
+  <div class="shape-actions">${button('Play shape','playScale()')}${button('Stop','stopSequence();clearGuide()','ghost')}</div>
+  ${fold('fret-practice','More ways to practise',`<div class="shape-actions">${button('Play round trip',"playScale(true)",'secondary')}${button(guidedStep>=0?'Restart guided practice':'Guided practice','startGuide()','secondary')}</div>`)}
   <div class="shape-legend"><span><i class="legend-root"></i> Root (square)</span><span><i class="legend-note"></i> Shape notes (numbered)</span>${info.feature!==undefined?'<span><i class="legend-feature"></i> Mode-defining note</span>':''}${fretView==='full'?'<span><i class="legend-other"></i> Other scale notes</span>':''}</div>
   <div class="fret-feedback" id="lastNote" role="status">${guideComplete?'Great work! You played the complete shape.':guidedStep>=0?guideHint(sh):'Tap any highlighted root to move the shape.'}</div>
   ${fold('fret-why','Why this shape?',`<div class="scale-explainer"><div><h2>${name}</h2><span class="scale-caption">${info.caption}</span><p>${info.desc}</p><p class="small">The root is the note the scale is named after. This shape runs one octave ${sh.direction===1?'up':'down'}, from ${first.n} to ${last.n}.</p></div><div class="formula"><span class="small">Scale degrees</span><div class="formula-notes">${sh.intervals.slice(0,-1).map(interval=>({interval,n:spelledNote(interval),degree:scaleDegree(interval)})).map(p=>`<span class="formula-note ${p.interval===0?'tonic':''} ${p.interval===info.feature?'feature':''}"><b>${p.n}</b><small>${p.degree}</small></span>`).join('')}</div>${info.feature!==undefined?`<span class="feature-explainer"><i></i> Characteristic note: ${spelledNote(info.feature)} (${scaleDegree(info.feature)})</span>`:''}</div></div>${theoryModes.some(m=>m.scale===scale)?'<div class="actions">'+button('Understand this scale','theoryFromScale(root,scale)','secondary')+'</div>':''}`)}
