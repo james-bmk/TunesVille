@@ -718,7 +718,7 @@ test('three instrument workspaces preset the instrument in every shared module',
   const bar=app.innerHTML.slice(app.innerHTML.indexOf('class="mobilebar"'));
   assert.deepEqual([...bar.matchAll(/data-workspace="(\w+)"/g)].map(m=>m[1]),['bass','piano','guitar']);
  }
- assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['bassplay','fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','songs','builder','theory','ear'],guitar:['fretboard','gchords','caged','solo','songs','builder','theory','ear']}));
+ assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['bassplay','fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','accompany','songs','builder','theory','ear'],guitar:['fretboard','gchords','caged','solo','songs','builder','theory','ear']}));
 });
 test('previous routes and cross-module links keep working and follow the instrument; the logo returns Home',()=>{
  const {run,app}=boot();
@@ -1303,4 +1303,347 @@ test('a stale Play Along tab does not replace newer typed chords or choices',()=
  assert.equal(stored('fretlab-bass-song-prefs-v1').loop,false);assert.equal(stored('fretlab-bass-song-prefs-v1').chart,'| Dm | G |');
  b.run("bsOpen('builder')");
  assert.equal(stored('fretlab-bass-song-prefs-v1').source,'builder');assert.equal(stored('fretlab-bass-song-prefs-v1').loop,false,'opening a source keeps the newer choices');
+});
+
+// --- Piano Accompaniment Studio ---
+const paType=(run,chart,prefs={})=>{run(`paPrefs=paCleanPrefs(${JSON.stringify({source:'manual',chart,...prefs})});paS={id:'manual',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0,side:'a',fresh:false};paState='stopped';paBuild();0`)};
+// A controllable audio clock that records when every piano note and click is scheduled.
+const paClock=(run,ctx)=>{const sounds=[],clicks=[],timers=new Set();let now=10,id=0;
+ ctx.setTimeout=()=>{timers.add(++id);return id};ctx.clearTimeout=t=>timers.delete(t);
+ ctx.audio=()=>({get currentTime(){return now}});ctx.pianoSound=(midi,dur,volume,when)=>sounds.push({midi,dur,when:when??now});ctx.clickSound=(accent,when)=>{clicks.push({accent,when});return ()=>{}};
+ return {sounds,clicks,timers,advance(seconds){for(const end=now+seconds;now<end;){now+=.025;timers.clear();run('paPump()');}},get now(){return now}};
+};
+// Checks one chord's events against the playing rules; returns the first broken rule.
+const paRules=`function paViolation(c,events,voicing,start,ticks){
+ const lh=events.filter(e=>e.hand==='lh'),rh=events.filter(e=>e.hand==='rh'),lows=lh.flatMap(e=>e.midis),highs=rh.flatMap(e=>e.midis),all=[...lows,...highs];
+ if(!lh.length||!rh.length)return 'a hand never plays';
+ if(lh[0].at!==start||lh[0].midis.join()!==String(paBass(c)))return 'chord does not start on its bass';
+ if(Math.min(...all)!==paBass(c)||paBass(c)%12!==c.bass)return 'bass is not the lowest note';
+ if(all.some(m=>!c.pcs.includes(m%12)&&m%12!==c.bass))return 'foreign note';
+ if(Math.min(...highs)<=Math.max(...lows))return 'hands cross';
+ if(Math.min(...lows)<36||Math.max(...lows)>59||Math.min(...highs)<55||Math.max(...highs)>83)return 'range';
+ for(const hand of [lows,highs])if(Math.max(...hand)-Math.min(...hand)>12)return 'stretch';
+ if(voicing.length>5||!cpFingering(voicing,'rh'))return 'right hand cannot be fingered';
+ const played=new Set(all.map(m=>m%12));
+ if(c.labels.some((l,i)=>l!=='5'&&l!=='1'&&!played.has(c.pcs[i]))||!played.has(c.pc))return 'identity lost';
+ for(const hand of [lh,rh])for(const [i,e] of hand.entries()){
+  if(e.len<=0||e.at<start||e.at+e.len>start+ticks||e.at%6||e.len%6)return 'timing '+[e.at,e.len];
+  if(i&&hand[i-1].at+hand[i-1].len>e.at)return 'overlap in one hand';
+ }
+ // Low notes that can ring together (also through the pedal) are never a semitone or tone apart.
+ const low=[...new Set(all.filter(m=>m<52))].sort((a,b)=>a-b);
+ if(low.some((m,i)=>i&&m-low[i-1]<3))return 'low cluster '+low;
+ return '';
+}`;
+test('Accompaniment plays correct, reachable two-hand notes for every root, quality and slash bass',()=>{
+ const {run}=boot();run(paRules);
+ const result=run(`(()=>{let count=0;for(const root of songNames)for(const q of Object.keys(songQualities))for(const slash of ['',...songNames]){
+  const c=parseSongChord(root+q+(slash?'/'+slash:''));
+  for(const level of ['easy','full']){const [voicing]=paVoicings([{c}],level);
+   for(const pattern of Object.keys(paPatterns)){const events=paChordEvents(c,voicing,pattern,level,4,0,48),bad=paViolation(c,events,voicing,0,48);if(bad)return c.label+' '+pattern+' '+level+': '+bad;count++;}
+  }
+ }return count})()`);
+ assert.ok(Number.isInteger(result)&&result>30000,String(result));
+});
+test('Accompaniment keeps chord boundaries and rests in every meter, chord length and starting beat',()=>{
+ const {run}=boot();run(paRules);
+ assert.equal(run(`(()=>{const c=parseSongChord('Fm9/C');
+  for(const level of ['easy','full'])for(const pattern of Object.keys(paPatterns))for(const meter of bsMeters)for(const beats of bsBeatChoices)for(let start=0;start<meter*12;start+=6){
+   const [voicing]=paVoicings([{c}],level),events=paChordEvents(c,voicing,pattern,level,meter,start,beats*12),bad=paViolation(c,events,voicing,start,beats*12);
+   if(bad)return [pattern,level,meter,beats,start,bad].join(' ');
+  }return ''})()`),'');
+});
+test('Accompaniment patterns differ in rhythm and notes, and leave real rests',()=>{
+ const {run}=boot();
+ const shape=(pattern,level='easy')=>run(`(()=>{const c=parseSongChord('C'),[v]=paVoicings([{c}],'${level}'),e=paChordEvents(c,v,'${pattern}','${level}',4,0,48);return ['lh','rh'].map(h=>e.filter(x=>x.hand===h).map(x=>x.at+':'+x.len+':'+x.midis.length+':'+(x.midis[0]-paBass(c))).join(' ')).join(' | ')})()`);
+ const names=Object.keys(run('paPatterns'));assert.equal(names.join(),'ballad,rootfifth,octave,arpeggio,broken,pop');
+ const rhythm=p=>shape(p).split(' | ').map(h=>h.split(' ').map(x=>x.split(':')[0]).join()).join('/');
+ assert.equal(new Set(names.map(rhythm)).size,6,names.map(rhythm).join(' ; '));
+ assert.equal(rhythm('ballad'),'0/0,24');assert.equal(rhythm('rootfifth'),'0,24/12,36');assert.equal(rhythm('octave'),'0,18,24,42/0');
+ assert.equal(rhythm('arpeggio'),'0,12,24/0');assert.equal(rhythm('broken'),'0/0,12,24,36');assert.equal(rhythm('pop'),'0,24/12,30,36');
+ // Root–5th, octave and 1–5–8 left hands, in semitones above the bass.
+ const lh=p=>shape(p).split(' | ')[0].split(' ').map(x=>+x.split(':')[3]).join();
+ assert.equal(lh('rootfifth'),'0,7');assert.equal(lh('octave'),'0,12,0,12');assert.equal(lh('arpeggio'),'0,7,12');assert.equal(lh('ballad'),'0');
+ // Pop leaves silence in the right hand; the ballad sustains without a gap.
+ const sounding=p=>shape(p).split(' | ')[1].split(' ').reduce((n,x)=>n+ +x.split(':')[1],0);
+ assert.ok(sounding('pop')<48/2);assert.equal(sounding('ballad'),48);
+});
+test('Accompaniment voice leading moves little and does not change with the practised section',()=>{
+ const {run}=boot();
+ for(let key=0;key<12;key++){
+  const chart='| '+[[2,'m7'],[7,'7'],[0,'maj7'],[9,'m']].map(([pc,q])=>run(`songNames[${(pc+key)%12}]`)+q).join(' | ')+' |';
+  paType(run,chart);
+  const costs=run('paLine.segments.slice(1).map((s,i)=>cpCompare(paLine.segments[i].voicing,s.voicing).cost)');
+  assert.ok(costs.every(c=>c<=9),'key '+key+': '+costs);
+ }
+ paType(run,'| C | G | Am | F |');const all=run('JSON.stringify(paLine.segments.map(s=>s.voicing))');
+ run('paS.from=2;paBuild();0');assert.equal(run('JSON.stringify(paLine.segments.map(s=>s.voicing))'),JSON.stringify(JSON.parse(all).slice(2)));
+});
+test('Accompaniment schedules both hands on the audio clock, isolates hands and cleans up',()=>{
+ const {run,ctx}=boot(),clock=paClock(run,ctx);
+ paType(run,'| C | F |',{countIn:true,click:true,loop:true,pattern:'rootfifth'});run('paSong.bpm=120;paLine=paPlan(paSong,{pattern:"rootfifth",loop:true});page="accompany";paStart()');
+ assert.equal(clock.timers.size,1);run('paStart()');run('paToggle();paToggle()');assert.equal(clock.timers.size,1,'never two timers');
+ run('paStop()');clock.sounds.length=0;clock.clicks.length=0;const origin=clock.now+.08+4*.5;run('paStart()');clock.advance(12);
+ const beat=s=>(s.when-origin)/.5,onGrid=s=>Math.abs(beat(s)*2-Math.round(beat(s)*2))<1e-6;
+ assert.ok(clock.sounds.every(onGrid),'no drift over several loops');assert.ok(beat(clock.sounds.at(-1))>16,'looped');
+ // Left hand on beats 1 and 3, right hand on 2 and 4, each with the other hand in the same audio timeline.
+ const first=clock.sounds.filter(s=>beat(s)<3.999).map(s=>[Math.round(beat(s)),s.midi<55?'L':'R'].join(''));
+ assert.equal([...new Set(first)].join(),'0L,1R,2L,3R');
+ assert.equal(clock.clicks.slice(0,4).map(c=>c.accent).join(),'true,false,false,false','count-in bar');
+ for(const [hand,test] of [['lh',m=>m<55],['rh',m=>m>=55]]){
+  run('paStop()');clock.sounds.length=0;run(`paPrefs.hand='${hand}';paStart()`);clock.advance(6);
+  assert.ok(clock.sounds.length&&clock.sounds.every(s=>test(s.midi)),hand+' only');
+ }
+ run("paStop();paPrefs.hand='both';paStart()");clock.advance(3);run('paPause()');assert.equal(run('paState'),'paused');assert.equal(clock.timers.size,0);assert.equal(run('paAt%12'),0);
+ const at=run('paAt'),resume=clock.now;clock.sounds.length=0;run('paStart(paAt,false)');assert.equal(run('paAt'),at);clock.advance(.5);
+ assert.ok(Math.abs(clock.sounds[0].when-resume-.08)<1e-6,'resumes without a count-in');
+ run("go('songs')");assert.equal(run('paState'),'stopped');assert.equal(clock.timers.size,0);
+ run('page="accompany";paPrefs.loop=false;paBuild();paStart()');clock.advance(30);assert.equal(run('paState'),'stopped');assert.equal(clock.timers.size,0);
+});
+test('Accompaniment stops scheduling when the chords, their timing or the source change',()=>{
+ const {run,ctx}=boot(),clock=paClock(run,ctx);
+ paType(run,'| C | F |',{countIn:false});run('page="accompany";paRender=()=>{}');
+ for(const change of ["paTranspose(1)","paSetBeats(0,2)","paResetBeats()","paSet('bpm',90)","paSet('meter',3)"]){
+  run('paStart()');run(change);assert.notEqual(run('paState'),'playing',change);assert.equal(clock.timers.size,0,change);
+ }
+ for(const change of ["paSource('song:city')","paSection('from',2)"]){run('paStart()');run(change);assert.equal(run('paState'),'stopped',change);assert.equal(clock.timers.size,0,change);}
+ // How it is played carries on from the same beat.
+ for(const change of ["paSet('pattern','pop')","paSet('hand','lh')","paSet('level','full')","paSet('loop',false)"]){
+  run('paStart()');run(change);assert.equal(run('paState'),'playing',change);assert.equal(clock.timers.size,1,change);run('paStop()');
+ }
+ run('paStart()');run('paHear([60])');assert.equal(run('paState'),'paused');assert.equal(clock.timers.size,0);
+});
+test('Accompaniment compares two styles with the same chords, key, tempo and section',()=>{
+ const {run,ctx}=boot(),clock=paClock(run,ctx);
+ paType(run,'| Am | F | C | G |',{countIn:false,pattern:'ballad',other:'pop'});run('page="accompany";paRender=()=>{};paS.from=1;paS.to=2;paS.sel=1;paBuild();paSong.bpm=100;paS.bpm=100');
+ const state="JSON.stringify([paSong.bpm,paSong.key,paSong.chords.map(c=>c.label),paLine.from,paLine.to,paLine.total,paLine.segments.map(s=>s.voicing)])";
+ run("paSide('a')");const a=run(state);assert.equal(run('paLine.pattern'),'ballad');assert.equal(run('paState'),'playing');
+ run("paSide('b')");assert.equal(run('paLine.pattern'),'pop');assert.equal(run(state),a);assert.equal(clock.timers.size,1);
+ assert.equal(run('paPrefs.pattern'),'ballad','style A is kept');
+ run("paSet('pattern','broken')");assert.equal(run('paS.side+paLine.pattern'),'abroken');
+});
+test('Accompaniment keeps transposition, slash chords, tempo and chord lengths from Songs and Progressions',()=>{
+ const book=JSON.stringify([{id:'a',title:'One',key:'G',bpm:100,beats:4,chart:'| G D/F# | Em |\n[C]words'}]);
+ const {run,ctx,storage}=boot({'fretlab-songbook-v1':book});
+ ctx.scrollY=0;run("page='songs';openSong('a');transposeSong(2);songBpm=70;songActive=1;0");
+ assert.match(run('songDetailPage()'),/paFromSong\(\)/);
+ run('paFromSong();paBuild();0');assert.equal(run('page+workspace'),'accompanypiano');
+ const view="JSON.stringify([paSong.id,paSong.bpm,paSong.key,paSong.chords.map(c=>c.label+':'+c.beats+(c.known?'':'?')),paS.sel])";
+ assert.equal(run(view),'["song:a",70,9,["A:2?","E/A♭:2?","F♯m:4","D:4?"],1]');
+ assert.equal(run('paLine.events.find(e=>e.chord===1&&e.hand==="lh").midis[0]%12'),8,'slash bass is played');
+ // A corrected length is kept for this song, is used by bass Play Along too, and leaves the songbook alone.
+ run('paRender=()=>{};paSetBeats(0,3);paSetBeats(1,1)');
+ assert.equal(run('JSON.stringify(paSong.chords.slice(0,2).map(c=>[c.beats,c.known]))'),'[[3,true],[1,true]]');
+ run("bsS={id:'song:a',transpose:2,bpm:null,meter:null,from:0,to:null,sel:0}");assert.equal(run('bsData().chords[0].beats'),3);
+ assert.equal(storage.get('fretlab-songbook-v1'),book);assert.ok(storage.has('fretlab-bass-song-v1-song:a'));
+ run('paResetBeats()');assert.equal(run('paSong.chords[0].beats'),2);
+ // A key changed on the Songs page is used the next time the page is opened from the navigation.
+ run("go('songs');openSong('a');transposeSong(-2);go('accompany');paPage();0");assert.equal(run('paSong.chords[0].label'),'G');
+ assert.match(run('builderPage()'),/paFromBuilder\(\)/);run('builder.bpm=96;builder.beats=2;paFromBuilder();paBuild();0');
+ assert.equal(run("JSON.stringify([paSong.id,paSong.bpm,paSong.chords.every(c=>c.beats===2&&c.known)])"),'["builder",96,true]');
+});
+test('Accompaniment typed chords keep their own timing record and reject unreadable input',()=>{
+ const {run,storage}=boot();
+ paType(run,'| C | F |');run('paRender=()=>{};paSetBeats(0,2)');
+ assert.ok(storage.has('fretlab-bass-song-v1-accompany-manual'));assert.ok(!storage.has('fretlab-bass-song-v1-manual'),'bass typed chords are untouched');
+ paType(run,'| C13 | F |');assert.match(run('paPage()'),/Fix these chords first[^<]*C13/);
+ paType(run,'| C9 | Cdim7 |');assert.match(run('paPage()'),/Left out of this shape: <\/?[^>]*>?G \(5\)|Left out of this shape: G \(5\)/);
+});
+test('Accompaniment storage survives hostile values and leaves other saved data alone',()=>{
+ const seed={'fretlab-accompany-v1':'{"source":"song:<img>","chart":"<img src=x onerror=alert(1)>","meter":99,"pattern":"__proto__","other":"constructor","hand":"feet","level":9,"loop":"yes"}','fretlab-data-v1':'{"goal":30}','fretlab-bass-song-prefs-v1':'{"meter":3}'};
+ const {run,storage}=boot(seed);
+ assert.equal(run('JSON.stringify([paPrefs.meter,paPrefs.pattern,paPrefs.other,paPrefs.hand,paPrefs.level,paPrefs.loop])'),'[4,"ballad","pop","both","easy",true]');
+ let html=run('page="accompany",paPage()');assert.doesNotMatch(html,/<img/);assert.match(html,/no longer in your songbook/);
+ run("paS.id='manual';paBuild();0");assert.doesNotMatch(run('paPage()'),/<img/);
+ for(const [k,v] of Object.entries(seed))assert.equal(storage.get(k),v);
+ for(const raw of ['{bad','null','[]','7'])assert.equal(boot({'fretlab-accompany-v1':raw}).run('JSON.stringify(paPrefs)===JSON.stringify(paDefaults)'),true,raw);
+});
+test('Accompaniment page shows both keyboards, the beat grid and both languages',()=>{
+ const {run}=boot();paType(run,'| C | G/B |',{pattern:'pop',pedal:true});run('page="accompany"');
+ let html=run('paPage()');
+ for(const part of ['pa-board-rh','pa-board-lh','pa-hit pa-rh','pa-hit pa-lh','pa-rest','No pedal suggested here','paExplore()','Compare two styles'])assert.ok(html.includes(part),part);
+ assert.match(html,/data-fold="pa-why"><summary>/,'theory starts closed');
+ run("paPrefs.pattern='ballad';paBuild();0");html=run('paPage()');for(const part of ['pa-hold','▼','▲','Sustain pedal'])assert.ok(html.includes(part),part);
+ run("uiLang='vi'");html=run('paPage()');for(const part of ['Đệm đàn','Tay phải','Tay trái','Lưới phách','So sánh hai kiểu đệm','Vì sao là các nốt này?'])assert.ok(html.includes(part),part);
+ for(const text of ['Accompaniment','Accompany on piano','Back a singer: what each hand plays, and when.'])assert.notEqual(run(`viTranslate(${JSON.stringify(text)})`),text);
+ run('paExplore()');assert.equal(run("page+':'+cpRoot+':'+cpQuality"),'companion:0:');
+});
+test('Accompaniment never compares a style with itself, and opens the editor for typed chords',()=>{
+ const {run}=boot({'fretlab-accompany-v1':'{"pattern":"pop","other":"pop"}'});
+ assert.equal(run('paPrefs.other'),'ballad');
+ run("paRender=()=>{};paBuild=()=>{};paApply=change=>change();paSet('pattern','ballad')");
+ assert.equal(run("paPrefs.pattern+':'+paPrefs.other"),'ballad:pop','choosing style B as style A swaps them');
+ run("paSet('other','ballad')");assert.equal(run('paPrefs.other'),'pop');
+ assert.doesNotMatch(run("paPatternOptions(paPrefs.other,paPrefs.pattern)"),/value="ballad"/);
+ run("paSource('manual')");assert.equal(run("foldState['pa-typed']"),true);
+});
+test('Accompaniment resume, style changes and A/B switching restore only the notes still held',()=>{
+ const {run,ctx}=boot(),clock=paClock(run,ctx),spt=.5/12;
+ const setup=prefs=>{run('paStop()');paType(run,'| C | F |',{countIn:false,click:false,loop:true,...prefs});run('paS.bpm=120;paBuild();page="accompany"');};
+ // Starts from the top and stops inside the given beat of the first bar.
+ const playTo=beat=>{run('paStart(0,false)');clock.advance(.08+(beat-1)*.5+.2);};
+ // Every note that starts where playback picks up, as midi:remaining-ticks.
+ const resume=(action,lead=0)=>{clock.sounds.length=0;const when=clock.now+.08+lead;run(action);
+  assert.ok(clock.sounds.every(s=>s.when>when-1e-6),'nothing restarts earlier in the bar');
+  return clock.sounds.filter(s=>Math.abs(s.when-when)<1e-6).map(s=>s.midi+':'+Math.round(s.dur/spt/.95)).sort().join();};
+ setup({pattern:'ballad'});playTo(2);run('paPause()');assert.equal(run('paAt'),12);
+ assert.equal(resume('paToggle()'),'36:36,60:12,64:12,67:12','bass and chord sustain for what is left of them');
+ clock.advance(1);assert.equal(clock.sounds.filter(s=>s.midi===36).length,1,'the held bass is not struck twice');
+ setup({pattern:'ballad'});playTo(3);run('paPause()');
+ assert.equal(resume('paToggle()'),'36:24,60:24,64:24,67:24','the chord that ended on beat 3 is not replayed beside the new one');
+ setup({pattern:'ballad',hand:'rh'});playTo(2);run('paPause()');assert.equal(resume('paToggle()'),'60:12,64:12,67:12','hand isolation still applies');
+ setup({pattern:'ballad',countIn:true});run('paStart(0,false)');clock.advance(.78);run('paPause()');
+ assert.equal(resume('paToggle()',4*.5),'36:36,60:12,64:12,67:12','held notes wait for the count-in');
+ setup({pattern:'arpeggio'});playTo(2);
+ assert.equal(resume("paSet('pattern','ballad')"),'36:36,60:12,64:12,67:12','mid-playback pattern change');
+ assert.equal(run('paState'),'playing');
+ setup({pattern:'rootfifth',other:'ballad'});playTo(2);
+ assert.equal(resume("paSide('b')"),'36:36,60:12,64:12,67:12','A/B switch');
+ run('paStop()');
+});
+test('Accompaniment and Play Along pick up a tempo changed on the other page',()=>{
+ const {run}=boot();
+ const piano=()=>run('paLeave();paPage();paSong.bpm'),bass=()=>run('bsStop();bsPage();bsSong.bpm');
+ run("paOpen('song:city');bsOpen('song:city')");
+ assert.equal(piano(),104);run("paSet('bpm',90)");assert.equal(bass(),90);
+ run("bsSet('bpm',110)");assert.equal(piano(),110,'bass to piano');
+ run("paSet('bpm',95)");assert.equal(bass(),95,'piano to bass');
+ // A tempo handed over from the song page stays until a newer one is set.
+ run("paOpen('song:city',{bpm:70})");assert.equal(piano(),70);assert.equal(piano(),70);
+ bass();run("bsSet('bpm',112)");assert.equal(piano(),112);
+ // Typed chords are kept apart, so neither page's tempo leaks into the other's.
+ run("paOpen('manual');bsOpen('manual')");piano();run("paSet('bpm',60)");bass();run("bsSet('bpm',130)");
+ assert.equal(piano(),60);assert.equal(bass(),130);
+});
+test('Accompaniment easiest setting keeps two different styles to compare',()=>{
+ const {run}=boot();
+ for(const [pattern,other,expected] of [['pop','ballad','ballad:pop'],['octave','ballad','ballad:octave'],['octave','pop','ballad:pop'],['ballad','pop','ballad:pop']]){
+  paType(run,'| C |',{pattern,other,level:'full'});run('page="accompany";paEasier()');
+  assert.equal(run("paPrefs.pattern+':'+paPrefs.other+':'+paPrefs.level"),expected+':easy',pattern+'/'+other);
+ }
+});
+test('Play Along and Accompaniment pick up a transposition changed on the other page',()=>{
+ const {run}=boot(),keys=name=>run(`${name}S.transpose+':'+${name}Song.chords[0].label`);
+ run("go('accompany');go('bassplay')");assert.equal(keys('bs'),'0:C');
+ run("go('accompany');paTranspose(2);go('bassplay')");assert.equal(keys('bs'),'2:D','piano to bass');
+ run("bsTranspose(-1);go('accompany')");assert.equal(keys('pa'),'1:C♯','bass to piano');
+ run("paTranspose(-1);go('bassplay')");assert.equal(keys('bs'),'0:C','back to the original key');
+ // Redrawing the page without leaving it (as a language change does) keeps the key in use.
+ run("bsTranspose(3);bsStop();render()");assert.equal(keys('bs'),'3:E♭');
+});
+const ciBoot=()=>{const b=boot();b.run("render=()=>{};cpRender=()=>{};gsRender=()=>{}");b.ctx.scrollY=0;return b;};
+test('Chord Intelligence covers every supported quality in all 12 roots with matching formulas and examples',()=>{
+ const {run}=ciBoot();
+ const count=run(`(()=>{let n=0;const offsets={'1':0,'2':2,'♭3':3,'3':4,'4':5,'♭5':6,'5':7,'♯5':8,'6':9,'𝄫7':9,'♭7':10,'7':11,'♭9':1,'9':2,'♯9':3,'11':5,'13':9};
+  for(const q of Object.keys(cpQualities)){const family=ciFamily(q);if(!ciQualities[q]||!ciNext[family]||!ciBefore[family]||!ciExamples[family])throw Error('missing data '+q);
+   for(let pc=0;pc<12;pc++){const c=cpChord(pc,q);
+    c.labels.forEach((l,i)=>{if(c.pcs[i]!==(pc+offsets[l])%12)throw Error(c.label+' formula '+l);if(songPC(ciName(c,c.pcs[i]).replace(/𝄫/g,'bb'))!==c.pcs[i])throw Error(c.label+' spelling '+l);});
+    for(const i of [0,1]){const chords=ciExample(c,i);for(const x of chords)if(!parseSongChord(x.raw))throw Error('builder cannot read '+x.raw);
+     if(!chords.some(x=>x.pc===pc&&x.q===ciBuildable(q)))throw Error('example misses '+c.label);}
+    for(const s of ciScalesFor(c))if(!c.pcs.every((p,j)=>s.pcs.includes(p)||c.labels[j]==='5'))throw Error(c.label+' scale '+s.name[0]);
+    for(const minor of [false,true])for(const key of [0,pc]){ciKey=key;ciMinor=minor;const x=ciContext(c);if(!x.roles.length||x.roles.some(r=>!r||/undefined/.test(r))||!x.roman)throw Error(c.label+' context');}
+    cpRoot=pc;cpQuality=q;for(const lang of ['en','vi']){uiLang=lang;const html=ciPanel('piano');if(/undefined|NaN/.test(html))throw Error(c.label+' renders '+html.match(/.{40}(undefined|NaN).{40}/)?.[0]);}
+    n++;}}
+  return n})()`);
+ assert.equal(count,run('Object.keys(cpQualities).length*12'));
+});
+test('Chord comparisons name shared, added, removed and changed notes with correct spelling',()=>{
+ const {run}=ciBoot();
+ const diff=(a,b)=>run(`(()=>{const a=cpChord(${a}),b=cpChord(${b}),d=ciDiff(a,b);return JSON.stringify([ciNames(a,d.shared),ciNames(b,d.added),ciNames(a,d.removed),d.changed.map(([x,y])=>ciName(a,x)+'>'+ciName(b,y)).join()])})()`);
+ assert.equal(diff("0,''","0,'add9'"),'["C E G","D","",""]');
+ assert.equal(diff("0,'7'","0,'maj7'"),'["C E G","","","B♭>B"]');
+ assert.equal(diff("0,'sus2'","0,'sus4'"),'["C G","","","D>F"]');
+ assert.equal(diff("0,'m7'","0,'m9'"),'["C E♭ G B♭","D","",""]');
+ assert.equal(diff("0,'maj7'","0,'maj9'"),'["C E G B","D","",""]');
+ assert.equal(diff("3,''","3,'m'"),'["E♭ B♭","","","G>G♭"]');
+ assert.equal(diff("6,'7'","6,'maj7'"),'["F♯ A♯ C♯","","","E>E♯"]');
+ assert.equal(diff("0,''","9,'m'"),'["C E","A","G",""]');
+ assert.match(run("ciDiffText(cpChord(0,''),cpChord(0,'m')).join(' ')"),/E \(3\) → E♭ \(♭3\): moves down a half step\..*major to minor/);
+ // Presets keep the chosen root and follow it when the root changes.
+ run('cpRoot=5;ciPreset("piano",1)');assert.equal(run('cpChord(cpRoot,cpQuality).label+" "+ciOtherChord(cpChord(cpRoot,cpQuality)).label'),'F7 Fmaj7');
+ run('cpRoot=10');assert.equal(run('ciOtherChord(ciSelected("piano")).label'),'B♭maj7');
+});
+test('Chord key context separates diatonic, borrowed and secondary chords',()=>{
+ const {run}=ciBoot();
+ const context=(pc,q,key,minor)=>run(`ciKey=${key};ciMinor=${minor};(x=>[x.inKey,x.roman,x.roles.join('; ')])(ciContext(cpChord(${pc},'${q}'))).join('|')`);
+ assert.match(context(7,'7',0,false),/^true\|V7\|dominant/);
+ assert.match(context(2,'m7',0,false),/^true\|ii7\|pre-dominant/);
+ assert.match(context(2,'7',0,false),/^false\|II7\|secondary dominant: a temporary V leading to G/);
+ assert.match(context(5,'m',0,false),/^false\|iv\|borrowed from the parallel minor/);
+ assert.match(context(4,'7',9,true),/^false\|V7\|from harmonic minor/);
+ assert.match(context(1,'7',0,false),/tritone substitute/);
+ assert.match(context(7,'7b9',0,false),/leading home/);
+ assert.match(context(11,'m7b5',0,false),/^true\|viiø7\|/);
+});
+test('Chord Intelligence rejects bad input, stays escaped, stores nothing and hands progressions to the Builder',()=>{
+ const {run,ctx,storage}=ciBoot();
+ const before=JSON.stringify([...storage]);
+ run(`for(const v of ['13x','<img>',-1,null,1.5]){ciSetKey('piano',v);ciSetOtherRoot('piano',v);ciSetOtherQuality('piano',v);ciLoad('piano',v,'m');ciLoad('guitar',0,v)}ciSetOtherQuality('piano','__proto__');ciPreset('piano',99);ciSend('piano',7)`);
+ assert.equal(run('JSON.stringify([ciKey,ciOther.offset,ciOther.q,cpRoot,cpQuality])'),'[0,0,"add9",0,""]');
+ assert.doesNotMatch(run("ciPanel('piano')+ciPanel('guitar')"),/<img|onclick="[^"]*&/);
+ assert.equal(JSON.stringify([...storage]),before,'viewing and bad input write nothing');
+ ctx.confirm=()=>false;run("cpRoot=0;cpQuality='13';ciKey=2;ciSend('piano',0)");assert.equal(run('builder.items[0].degree'),0,'declined, nothing replaced');
+ ctx.confirm=()=>true;run("ciSend('piano',0)");
+ assert.equal(run('page'),'builder');assert.equal(run('JSON.stringify([builder.key,builder.mode,builder.items.map(x=>x.chord)])'),'[5,"major",["Gm7","C9","Fmaj7"]]');
+ assert.equal(run('builder.items.map(x=>builderEntry(x).quality.label).join()'),'Gm7,C9,Fmaj7');
+ assert.match(run("page='companion';cpQuality='13';ciPanel('piano')"),/examples use C9/);
+ assert.equal(run('Object.keys(JSON.parse(localStorage.getItem("fretlab-builder-v1"))).sort().join()'),'beats,bpm,instrument,items,key,loop,metronome,mode,title,voicing');
+});
+test('Chord Intelligence sits in both chord tools, opens the other one and stops sound on changes',()=>{
+ const {run}=ciBoot();
+ assert.match(run('cpPage()'),/class="ci-content"/);assert.match(run('gcChordView()'),/class="ci-content"/);
+ assert.equal(run('navs.length'),run('new Set(navs.map(n=>n[0])).size'));
+ run('globalThis.log=[];pianoStop=()=>log.push("piano");gsStop=()=>log.push("guitar");cpPlay=n=>log.push(n.join("."));audio=()=>({});gsStrum=v=>log.push(v.positions.join("."))');
+ run("cpRoot=0;cpQuality='';cpInv=1;cpType='close';page='companion';ciHear('piano','b')");assert.equal(run('log.join()'),'piano,48.52.55.62');
+ run("log.length=0;ciSetKey('piano',7);ciLoad('piano',9,'m')");assert.equal(run('log.join()'),'piano,piano');
+ run("cpRoot=0;cpQuality='';cpInv=1;ciOpen('piano')");assert.equal(run('page'),'gchords');assert.equal(run('gsChord(gcRoot,gcQuality).label+"/"+gsSpell(gsChord(gcRoot,gcQuality),gcCurrent().v.bass)'),'C/E');
+ run('log.length=0;ciHear("guitar","a")');assert.match(run('log.join()'),/^guitar,-?\d/);
+ run("ciOpen('guitar')");assert.equal(run('page'),'companion');assert.equal(run('cpCurrentVoicing().voicing.notes[0]%12'),4);
+ run("ciKey=9;ciMinor=true;ciCircle('piano')");assert.equal(run('page'),'theory');assert.equal(run('thMinor[thIndex]+thIsMinor+thTab'),'Atruecircle');
+});
+test('Chord Intelligence lists the usual scale first and says when a scale drops the 5th',()=>{
+ const {run}=ciBoot();
+ for(const [q,name] of [['','Major (Ionian)'],['m7','Dorian'],['7','Mixolydian'],['maj7','Major (Ionian)'],['m7b5','Locrian']])assert.equal(run(`ciScalesFor(cpChord(0,'${q}'))[0].name[0]`),name);
+ assert.match(run("ciAdvanced('piano',cpChord(0,'7'))"),/C Whole tone \(outside key; no G, the chord’s 5th/);
+});
+test('Chord scale suggestions follow the selected key and label what falls outside it or is missing',()=>{
+ const {run}=ciBoot();
+ const first=(q,key,minor)=>run(`ciKey=${key};ciMinor=${minor};(s=>s.name[0]+'|'+s.inKey)(ciScalesFor(cpChord(0,'${q}'))[0])`);
+ assert.equal(first('maj7',7,false),'Lydian|true');assert.equal(first('maj7',0,false),'Major (Ionian)|true');
+ assert.equal(first('7',5,false),'Mixolydian|true');assert.equal(first('m7',8,false),'Phrygian|true');assert.equal(first('m7',10,false),'Dorian|true');
+ run('ciKey=7;ciMinor=false');const when=run("ciWhen('piano',cpChord(0,'maj7'))");
+ assert.ok(when.indexOf('C Lydian (in key)')<when.indexOf('C Major (Ionian) (outside key)'));
+ run('ciKey=0');assert.match(run("ciWhen('piano',cpChord(0,'7'))"),/outside key; no G, the chord’s 5th|C Mixolydian \(outside key\)/);
+ run("uiLang='vi';ciKey=7");assert.match(run("ciWhen('piano',cpChord(0,'maj7'))"),/C Lydian \(trong tông\)/);
+});
+test('Chord examples carry their own key, name departures and send that key to the Builder',()=>{
+ const {run,ctx}=ciBoot();ctx.confirm=()=>true;
+ run("cpRoot=9;cpQuality='m7';ciKey=0;ciMinor=false;ciSend('piano',0)");
+ assert.equal(run('JSON.stringify([builder.key,builder.mode,builder.items.map(x=>x.chord)])'),'[7,"major",["Am7","D7","Gmaj7"]]');
+ assert.match(run("ciTogether('piano',cpChord(9,'m7'))"),/Key: G major, not the selected C major/);
+ assert.match(run("ciTogether('piano',cpChord(0,'7'))"),/Outside this key: C7 \(B♭\), F7 \(E♭\)/);
+ const bad=run(`(()=>{for(const q of Object.keys(cpQualities))for(let pc=0;pc<12;pc++)for(const i of [0,1]){const c=cpChord(pc,q),x=ciExampleKey(c,i),chords=ciExample(c,i),pcs=thNotes((x.minor?thMinor:thCircle).find(n=>songPC(n)===x.pc),theoryModes[x.minor?5:0]).map(songPC);
+   if(!chords.some(y=>y.pc===x.pc))return 'no home chord '+c.label+' '+i;
+   for(const y of chords)if(!y.pcs.every(p=>pcs.includes(p))&&!x.outside.some(o=>o.startsWith(y.label+' (')))return 'unflagged '+c.label+' '+y.label}return ''})()`);
+ assert.equal(bad,'');
+});
+test('Chord transition reasons fit the chord quality and count shared notes',()=>{
+ const {run}=ciBoot();
+ const text=(q,pc=0)=>run(`ciTogether('piano',cpChord(${pc},'${q}'))`);
+ assert.match(text('11'),/With no 3rd the pull is softer/);assert.doesNotMatch(text('11'),/the 3rd rises/);assert.match(text('7'),/the 3rd rises a half step/);
+ for(const q of ['sus2','sus4']){assert.doesNotMatch(text(q),/without ever stating|keeping the open sound/);assert.match(text(q),/clearly major/);}
+ assert.match(text('6'),/Shared notes \(3\): C E A/);assert.match(text(''),/Shared notes \(2\): C E/);
+ assert.doesNotMatch(run('JSON.stringify(Object.values(ciNext).flat().map(x=>[x[2],x[3]]))'),/two |three |hai nốt|ba nốt/);
+ // Every claim about a 3rd is only made for chords that have one.
+ const bad=run(`(()=>{for(const q of Object.keys(cpQualities)){const c=cpChord(0,q);for(const [s,nq,en,vi] of ciNext[ciFamily(q)]){const why=typeof en==='function'?en(c):[en,vi];if(/the 3rd rises/.test(why[0])&&!c.labels.includes('3'))return q}}return ''})()`);
+ assert.equal(bad,'');
+ run("uiLang='vi'");assert.match(text('11'),/Không có quãng 3/);assert.match(text('6'),/Nốt chung \(3\)/);
+});
+test('a stale piano accompaniment tab does not replace newer typed chords or choices',()=>{
+ const {shared,a,b,stored}=twoTabs(),key='fretlab-accompany-v1';
+ b.run(`var real=document.querySelector;document.querySelector=s=>s==='#pa-chart'?{value:'| Dm | G |'}:real(s);paTyped();document.querySelector=real`);
+ const saved=shared.get(key);assert.equal(stored(key).chart,'| Dm | G |');
+ a.run("paSet('loop',false)");assert.equal(shared.get(key),saved);
+ a.run("paSet('loop',false)");
+ assert.equal(stored(key).loop,false);assert.equal(stored(key).chart,'| Dm | G |');
 });

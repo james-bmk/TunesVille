@@ -166,11 +166,14 @@ function cpFingerAdvice(c,prev,next,kept){
  return '<p class="small cp-fingers"><b>'+cpT('Right-hand fingers on retained notes: ','Ngón tay phải trên các nốt giữ lại: ')+'</b>'+escapeHTML(cpRetainedFingers(prev,next).map(r=>cpNote(c,r.m)+' '+(r.from===r.to?cpT('stays on finger '+r.to,'vẫn dùng ngón '+r.to):cpT('changes from finger '+r.from+' to '+r.to,'đổi từ ngón '+r.from+' sang ngón '+r.to))).join('; '))+'.</p>';
 }
 const cpRegister=v=>Math.abs(v.reduce((a,b)=>a+b,0)/v.length-64)*.8;
-function cpPlan(seq,locks={}){
- const options=seq.map((s,i)=>{const all=cpCandidates(cpChord(s.pc,s.q));const locked=locks[i]&&all.find(v=>v.join()===locks[i]);return locked?[locked]:all;});
- let prev=options[0]?.map(v=>({cost:cpRegister(v),path:[v]}))||[];
- for(let i=1;i<options.length;i++)prev=options[i].map(v=>{let best=null;for(const p of prev){const cost=p.cost+cpCompare(p.path[i-1],v).cost+cpRegister(v);if(!best||cost<best.cost)best={cost,path:[...p.path,v]};}return best;});
+// Picks one voicing per chord so that the total movement, plus each shape's own penalty, is smallest.
+function cpSmoothest(options,penalty=cpRegister){
+ let prev=options[0]?.map(v=>({cost:penalty(v),path:[v]}))||[];
+ for(let i=1;i<options.length;i++)prev=options[i].map(v=>{let best=null;for(const p of prev){const cost=p.cost+cpCompare(p.path[i-1],v).cost+penalty(v);if(!best||cost<best.cost)best={cost,path:[...p.path,v]};}return best;});
  return prev.length?prev.reduce((a,b)=>b.cost<a.cost?b:a).path:[];
+}
+function cpPlan(seq,locks={}){
+ return cpSmoothest(seq.map((s,i)=>{const all=cpCandidates(cpChord(s.pc,s.q));const locked=locks[i]&&all.find(v=>v.join()===locks[i]);return locked?[locked]:all;}));
 }
 // Reverse finder: exact chords, chords with the perfect 5th left out, and slash chords over a non-chord bass.
 function cpIdentify(midis){
@@ -267,7 +270,7 @@ function cpVoicingView(){
  (c.q==='11'?' '+cpT('The 3rd is left out because it clashes with the 11th.','Bỏ quãng 3 vì nó chỏi với quãng 11.'):/13/.test(c.q)?' '+cpT('The 11th is usually left out of 13th chords.','Hợp âm 13 thường bỏ quãng 11.'):'')+'</p>')+
  fold('cp-voicing',cpT('Advanced options','Tùy chọn nâng cao'),'<div class="cp-label">'+cpT('Voicing (how the notes are arranged)','Thế bấm (cách sắp xếp nốt)')+'</div><div class="cp-row">'+Object.entries(cpVoicingTypes).map(([k,v])=>cpBtn(cpT(v[0],v[1]),"cpSetType('"+k+"')",cpType===k,cpInversions(c,k).length?'':'disabled')).join('')+'</div>'+
  (list.length>1?'<div class="cp-label">'+cpT('Inversion (which note is lowest)','Đảo (nốt nào thấp nhất)')+'</div><div class="cp-row">'+list.map((v,i)=>cpBtn(escapeHTML(cpInvLabel(v.label)),'cpSetInv('+i+')',cpInv===i)).join('')+'</div>':'')+
- '<div class="cp-label">'+cpT('Octave (4 starts at middle C)','Quãng tám (4 bắt đầu từ Đô giữa)')+'</div><div class="cp-row">'+[2,3,4,5].map(o=>cpBtn(String(o),'cpSetOct('+o+')',cpOct===o)).join('')+'</div>')+'</section>';
+ '<div class="cp-label">'+cpT('Octave (4 starts at middle C)','Quãng tám (4 bắt đầu từ Đô giữa)')+'</div><div class="cp-row">'+[2,3,4,5].map(o=>cpBtn(String(o),'cpSetOct('+o+')',cpOct===o)).join('')+'</div>')+ciPanel('piano')+'</section>';
 }
 function cpLegend(){return '<p class="small cp-scroll-hint">'+cpT('Swipe the keyboard sideways to see both hands.','Vuốt ngang bàn phím để xem cả hai tay.')+'</p><div class="cp-legend"><span><i class="cp-lh"></i>'+cpT('Left hand','Tay trái')+'</span><span><i class="cp-rh"></i>'+cpT('Right hand','Tay phải')+'</span><span>'+cpT('White outline = root · circle = finger (1 is the thumb)','Viền trắng = nốt gốc · số tròn = ngón (1 là ngón cái)')+'</span></div>';}
 function cpLeadView(){
@@ -382,8 +385,8 @@ function cpPlaySeq(){
 }
 // Left and right arrows step through the keys of a focused keyboard.
 document.addEventListener('keydown',e=>{
- if(page!=='companion'||e.ctrlKey||e.metaKey||e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
- const key=e.target.closest?.('.cp-content .piano-key');if(!key)return;
+ if(!['companion','accompany'].includes(page)||e.ctrlKey||e.metaKey||e.altKey||!['ArrowLeft','ArrowRight'].includes(e.key))return;
+ const key=e.target.closest?.('.cp-content .piano-key,.pa-content .piano-key');if(!key)return;
  e.preventDefault();key.closest('.piano-keyboard').querySelector('[data-piano-midi="'+(Number(key.dataset.pianoMidi)+(e.key==='ArrowLeft'?-1:1))+'"]')?.focus();
 });
 cpLoad();
