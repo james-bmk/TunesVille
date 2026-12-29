@@ -39,7 +39,8 @@ function gpSave(change){
  if(gpStore.sync()){gpStale();return false;}
  change();
  try{if(!gpStore.write(JSON.stringify({v:1,...gpPrefs}))){gpStale();return false;}}catch{toast(gsT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'));}
- return true;
+ // Choices made now replace the shapes handed to Accompaniment earlier.
+ gaForgetShapes();return true;
 }
 
 // ---------- Planning ----------
@@ -130,21 +131,23 @@ function gpUniform(keys,sets,loop,cost,start){
 }
 const gpPlanCache=new Map();
 // chords: parsed chords. choices: shapes picked by hand, keyed by chord (or place:chord when shapes may differ).
+// held: shapes already chosen for each place in the progression (ids, or null).
 // Returns, per chord, the chosen shape (null when none can be played), the shapes to choose from, the
 // preferences set aside and whether the shape was fixed by hand.
-function gpPlan(chords,prefs=gpPrefs,choices={},loop=true){
- const cacheId=JSON.stringify([chords.map(gpChordKey),prefs,choices,loop]),hit=gpPlanCache.get(cacheId);if(hit)return hit;
+function gpPlan(chords,prefs=gpPrefs,choices={},loop=true,held=[]){
+ const cacheId=JSON.stringify([chords.map(gpChordKey),prefs,choices,loop,held]),hit=gpPlanCache.get(cacheId);if(hit)return hit;
  const entries=chords.map((c,i)=>{
   const key=gpChordKey(c),found=gpCandidates(c,prefs);
   const byId=id=>id&&gsVoicings(c).find(v=>gpId(v)===id);
-  const picked=byId(choices[prefs.same?key:i+':'+key]),locked=byId(flOwn(prefs.locks,key)?prefs.locks[key]:null),fixed=picked||locked;
+  const picked=byId(held[i])||byId(choices[prefs.same?key:i+':'+key]),locked=byId(flOwn(prefs.locks,key)?prefs.locks[key]:null),fixed=picked||locked;
   return {key,list:found.list,options:found.options,relaxed:fixed?[]:found.relaxed,fixed:picked?'choice':locked?'lock':null,use:fixed?[fixed]:found.list};
  });
  const at=entries.map((e,i)=>e.use.length?i:-1).filter(i=>i>=0),path=entries.map(()=>null);
  if(at.length){
   const cost=gpMemo(),chain=at.map(i=>entries[i].use);
   let best=gpShortest(chain,loop,cost);
-  if(prefs.same)best=gpUniform(at.map(i=>entries[i].key),chain,loop,cost,best);
+  // A held shape may differ between two places of one chord, so each is kept as its own group.
+  if(prefs.same)best=gpUniform(at.map(i=>held[i]?entries[i].key+'#'+held[i]:entries[i].key),chain,loop,cost,best);
   at.forEach((i,n)=>{path[i]=best[n]});
  }
  const result={path,entries};
@@ -189,10 +192,12 @@ function gpFacts(c,a,b){
 
 // ---------- The progression being worked on ----------
 // Session only: the source, the selected chord and hand-picked shapes are never stored.
-let gpSource='mine',gpStep=0,gpChoices={},gpShownData=null;
-const gpSources=()=>[['mine',gsT('Picked here','Chọn tại đây')],['builder',gsT('My progression (Progressions)','Vòng của tôi (Vòng hợp âm)')],...songAll().map(s=>['song:'+s.id,s.title])];
+let gpSource='mine',gpStep=0,gpChoices={},gpSent=null;
+const gpSources=()=>[['mine',gsT('Picked here','Chọn tại đây')],...(gpSent?[['sent',gsT('From Accompaniment','Từ Đệm đàn')]]:[]),['builder',gsT('My progression (Progressions)','Vòng của tôi (Vòng hợp âm)')],...songAll().map(s=>['song:'+s.id,s.title])];
 // The chords of a source. Songs and Progressions are read the same way Play Along reads them.
 function gpData(){
+ // The progression handed over by Accompaniment, as it was played there.
+ if(gpSource==='sent'&&gpSent)return {chords:gpSent.chords,problem:'',trimmed:false,loop:gpSent.loop};
  if(gpSource!=='mine'){
   const song=songAll().find(s=>'song:'+s.id===gpSource);
   if(gpSource==='builder'||song){
@@ -234,7 +239,7 @@ const gpChoiceKey=entry=>gpPrefs.same?entry.key:gpStep+':'+entry.key;
 function gpUse(id){
  gsStop();const {data,plan}=gpCurrent(),entry=plan.entries[gpStep],c=data.chords[gpStep];
  const v=c&&gsVoicings(c).find(x=>gpId(x)===id);if(!v)return;
- gpChoices[gpChoiceKey(entry)]=id;
+ gpChoices[gpChoiceKey(entry)]=id;gaForgetShapes();
  // A kept shape follows the choice, so it never fights it.
  if(flOwn(gpPrefs.locks,entry.key))gpSave(()=>{gpPrefs={...gpPrefs,locks:{...gpPrefs.locks,[entry.key]:id}};});
  gsRender();
@@ -269,7 +274,7 @@ function gpHearAll(){
 }
 
 // ---------- Links with other tools ----------
-function gpOpen(source){gsStop();gpSource=source;gpStep=0;gpChoices={};gcTab='changes';go('gchords');}
+function gpOpen(source,step=0,choices={}){gsStop();gpSource=source;gpStep=step;gpChoices={...choices};gcTab='changes';go('gchords');gsRender();}
 function gpFromSong(){const s=songCurrent();if(s){const at=songActive;gpOpen('song:'+s.id);gpStep=at;gsRender();}}
 function gpFromBuilder(){
  if(!builder.items.length){toast(gsT('Add a chord to your progression first.','Hãy thêm hợp âm vào vòng trước.'));return;}

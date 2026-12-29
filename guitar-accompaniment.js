@@ -118,7 +118,9 @@ const gaStore=flTabStore(gaKey,raw=>{
 });
 function gaSavePrefs(){try{if(!gaStore.write(JSON.stringify(gaPrefs)))bsStale()}catch{}}
 // Session state: what is open and what another page handed over. `fresh` re-reads a song's saved key.
-let gaS={id:'',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0,fresh:true};
+let gaS={id:'',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0,held:null,fresh:true};
+// `held` keeps the shapes brought over from Chord positions, one per place, until a new choice is made.
+function gaForgetShapes(){gaS.held=null;}
 
 // ---------- Chords, shapes and notes ----------
 const gaStoreId=id=>id==='manual'?'gaccompany-manual':id==='picked'?'gaccompany-picked':id;
@@ -156,7 +158,7 @@ function gaPlan(data,{chords,path,pattern,edits={},from=0,to,loop=true}){
  const list=data.chords,p=gaPatterns[pattern],bar=gaBar(pattern,data.meter,edits),res=p.res;
  const events=[],segments=[];
  const lo=Math.max(0,Math.min(from,list.length-1)),hi=Math.max(lo,Math.min(to??list.length-1,list.length-1));
- if(!list.length)return {events,segments,total:0,from:0,to:0,offset:0,meter:data.meter,bar,res};
+ if(!list.length)return {events,segments,total:0,from:0,to:0,offset:0,lead:0,tail:0,meter:data.meter,bar,res};
  const offset=Math.floor(list[lo].start/bsBeat)*bsBeat,barTicks=data.meter*bsBeat;
  for(let i=lo;i<=hi;i++){
   const {start,ticks}=list[i],c=chords[i],v=path[i],first=events.length,cells=[],at0=start-offset;
@@ -179,12 +181,17 @@ function gaPlan(data,{chords,path,pattern,edits={},from=0,to,loop=true}){
   const after=i<hi?i+1:loop?lo:i+1<list.length?i+1:null;
   segments.push({chord:i,start:at0,ticks,next:after,first,count:events.length-first,cells});
  }
- return {events,segments,total:Math.ceil((segments.at(-1).start+segments.at(-1).ticks)/bsBeat)*bsBeat,from:lo,to:hi,offset,meter:data.meter,bar,res};
+ // Playback repeats on whole beats so the metronome stays steady. A section that begins or ends between
+ // beats gets a rest there (`lead`, `tail`); the chords keep their exact lengths.
+ const end=segments.at(-1).start+segments.at(-1).ticks,total=Math.ceil(end/bsBeat)*bsBeat;
+ return {events,segments,total,from:lo,to:hi,offset,lead:segments[0].start,tail:total-end,meter:data.meter,bar,res};
 }
 let gaSong=null,gaLine=null,gaShapes=null;
 function gaBuild(){
  gaSong=gaData();
- const chords=gaSong.chords.map(x=>gaPlayed(x.c)),plan=gpPlan(chords,gpPrefs,{},gaPrefs.loop);
+ const chords=gaSong.chords.map(x=>gaPlayed(x.c));
+ // A held shape applies only while the same chord is still in that place (not after transposing).
+ const held=chords.map((c,i)=>{const h=gaS.held?.shapes[i];return h&&h.key===gpChordKey(c)?h.id:null}),plan=gpPlan(chords,gpPrefs,{},gaPrefs.loop,held);
  gaShapes={chords,path:plan.path,entries:plan.entries};
  gaLine=gaPlan(gaSong,{chords,path:plan.path,pattern:gaPrefs.pattern,edits:gaPrefs.edits,from:gaS.from,to:gaS.to??undefined,loop:gaPrefs.loop});
  return gaLine;
@@ -192,18 +199,21 @@ function gaBuild(){
 
 // ---------- Playback ----------
 // One timer and one animation frame exist at most.
-let gaState='stopped',gaTimer=null,gaFrame=null,gaRun=null,gaAt=0,gaClicks=new Set(),gaShown=-1,gaLit='';
+let gaState='stopped',gaTimer=null,gaFrame=null,gaRun=null,gaAt=0,gaClicks=new Set(),gaShown=-1,gaLit='',gaPreview=null;
 const gaBpm=()=>Math.max(20,gaSong.bpm*(gaPrefs.slow?.65:1));
 const gaLoud={D:.11,d:.075,U:.09,u:.06,x:.06,P:.11,p:.08};
 // Sounds one stroke or pluck. `spt` is seconds per tick; `from` skips what has already passed.
+// Every note ends by the time the next stroke, rest or chord is due, at any tempo.
 function gaVoice(e,spt,when,from=e.at){
+ const muted=e.token==='x',palm=e.token==='p'||e.token==='P';
+ // A short stroke is over by the time playback resumes after it, so it is not struck again.
+ if(!e.notes.length||from>e.at&&(muted||palm))return;
+ // A strum reaches its strings one by one, faster when there is little time.
+ const room=Math.min(...e.notes.map(n=>(e.at+n.len-from)*spt)),gap=e.strum&&e.notes.length>1?Math.max(0,Math.min(.016,room*.4/(e.notes.length-1))):0;
  e.notes.forEach((n,i)=>{
-  const left=(e.at+n.len-from)*spt;if(left<=0)return;
-  const delay=e.strum?i*.016:0,muted=e.token==='x',palm=e.token==='p'||e.token==='P';
-  // A short stroke is over by the time playback resumes after it, so it is not struck again.
-  if(from>e.at&&(muted||palm))return;
+  const left=(e.at+n.len-from)*spt-i*gap;if(left<=0)return;
   // Muted strokes are a short chop and palm muting a short, dull note.
-  playNote(n.midi,muted?.05:palm?Math.min(.16,left):Math.min(3,left),'guitar',gaLoud[e.token]||.11,when+delay,muted?1100:palm?900:undefined);
+  playNote(n.midi,Math.min(muted?.05:palm?.16:3,left),'guitar',gaLoud[e.token]||.11,when+i*gap,muted?1100:palm?900:undefined);
  });
 }
 const gaClick=(accent,when)=>{const stop=clickSound(accent,when);if(stop)gaClicks.add({stop,when});};
@@ -211,6 +221,7 @@ function gaSilence(){
  if(gaTimer!==null){clearTimeout(gaTimer);gaTimer=null}
  if(gaFrame!==null){if(typeof cancelAnimationFrame==='function')cancelAnimationFrame(gaFrame);gaFrame=null}
  gaClicks.forEach(c=>c.stop());gaClicks.clear();stopSequence();
+ if(gaPreview!==null){clearTimeout(gaPreview);gaPreview=null}
 }
 function gaStart(position=0,countIn=gaPrefs.countIn){
  if(!gaLine?.total)return;
@@ -261,11 +272,13 @@ function gaPause(){
  gaState='paused';gaSilence();gaLight(null);gaButtons();gaStatus(gsT('Paused.','Đã tạm dừng.'));
 }
 function gaStop(){
+ const previewing=gaPreview!==null;
  // Nothing is silenced elsewhere when this page was not playing anything.
- if(gaState!=='stopped'||page==='gaccompany')gaSilence();
+ if(gaState!=='stopped'||previewing||page==='gaccompany')gaSilence();
  gaState='stopped';gaAt=0;
  if(page!=='gaccompany'||!gaLine)return;
- gaLight(null);gaButtons();gaShow(0);gaStatus(gsT('Ready.','Sẵn sàng.'));
+ // Stopping a chord preview leaves the chord being looked at on screen.
+ gaLight(null);gaButtons();if(!previewing)gaShow(0);gaStatus(gsT('Ready.','Sẵn sàng.'));
 }
 // Called when the page is left: nothing keeps sounding, and the song's saved key is read again next time.
 function gaLeave(){gaStop();gaS.fresh=true;}
@@ -274,8 +287,15 @@ function gaToggle(){
  gaStart(gaState==='paused'?gaAt:gaLine.segments[Math.max(0,gaS.sel-gaLine.from)]?.start||0);
  $('.ga-content .bs-strip')?.scrollIntoView?.({block:'start'});
 }
+// Plays the shape on screen once. Stop, leaving the page or Play cancel what is still to come.
 function gaHearChord(){
- gaStop();const v=gaShapes?.path[gaS.sel];if(v){audio();gsStrum(v)}
+ gaSilence();gaState='stopped';gaAt=0;gaLight(null);
+ const v=gaShapes?.path[gaS.sel];
+ if(v){
+  audio();gsStrum(v);
+  gaPreview=setTimeout(()=>{gaPreview=null;gaButtons();gaStatus(gsT('Ready.','Sẵn sàng.'));},1800);
+ }
+ gaButtons();gaStatus(v?gsT('Playing this chord.','Đang phát hợp âm này.'):gsT('Ready.','Sẵn sàng.'));
 }
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&gaState==='playing')gaPause()});
 
@@ -296,11 +316,11 @@ function gaOutdated(){
  bsStale();return true;
 }
 // Kept shapes or difficulty changed in another tab.
-function gaShapesChanged(){if(page==='gaccompany'){gaStop();gaRender();}}
+function gaShapesChanged(){gaForgetShapes();if(page==='gaccompany'){gaStop();gaRender();}}
 
 // ---------- Links with other tools ----------
 function gaOpen(id,handover={}){
- gaStop();gaS={id,transpose:handover.transpose||0,bpm:handover.bpm??null,meter:handover.meter??null,from:0,to:null,sel:handover.sel||0,fresh:false};
+ gaStop();gaS={id,transpose:handover.transpose||0,bpm:handover.bpm??null,meter:handover.meter??null,from:0,to:null,sel:handover.sel||0,held:handover.held||null,fresh:false};
  gaStore.sync();gaPrefs.source=id;gaSavePrefs();gaLine=null;
 }
 function gaFromSong(){
@@ -311,12 +331,22 @@ function gaFromBuilder(){
  if(!builder.items.length){toast(gsT('Add a chord to your progression first.','Hãy thêm hợp âm vào vòng trước.'));return;}
  gaOpen('builder');go('gaccompany');
 }
+// What Chord positions shows goes across as it is: the progression, the shape in every place and the key.
 function gaFromPositions(){
- const song=songAll().find(s=>'song:'+s.id===gpSource);
- gsStop();gaOpen(song?gpSource:gpSource==='builder'?'builder':'picked',{transpose:song?loadSongTranspose(song):0,sel:gpStep});go('gaccompany');
+ const {plan}=gpCurrent(),back=gpSource==='sent'?gpSent?.back:null,song=songAll().find(s=>'song:'+s.id===gpSource),sel=gpStep;
+ const held={shapes:plan.path.map((v,i)=>v?{key:plan.entries[i].key,id:gpId(v)}:null),choices:{...gpChoices}};
+ const id=back?back.id:song?gpSource:gpSource==='builder'?'builder':'picked';
+ gsStop();gaOpen(id,{...(back||{transpose:song?loadSongTranspose(song):0}),sel,held});go('gaccompany');
 }
-function gaPositions(){const id=gaSong.id;gpOpen(id==='picked'||id==='manual'?'mine':id);}
-
+// Chord positions reads the same source when it would show the same chords. Typed or transposed
+// chords are handed over as they are.
+function gaPositions(){
+ const id=gaSong.id,sel=gaS.sel,transpose=gaS.transpose,choices=gaS.held?.choices||{};
+ const song=songAll().find(s=>'song:'+s.id===id);
+ let source=song&&transpose===loadSongTranspose(song)?id:!transpose&&id==='builder'?'builder':!transpose&&id==='picked'?'mine':'';
+ if(!source){source='sent';gpSent={chords:gaSong.chords.map(x=>x.c),loop:gaPrefs.loop,back:{id,transpose,bpm:gaS.bpm,meter:gaS.meter}};}
+ gpOpen(source,sel,choices);
+}
 // ---------- Controls ----------
 // Any change pauses first, so nothing scheduled for the old version can sound. Changes to how it is
 // played (`keep`) carry on from the same beat; changes to the chords or their timing stay paused.
@@ -437,7 +467,7 @@ function gaShow(n){
 function gaButtons(){
  const play=$('#ga-play'),stop=$('#ga-stop');
  if(play)play.textContent=gaState==='playing'?gsT('Pause','Tạm dừng'):gaState==='paused'?gsT('Resume','Tiếp tục'):gsT('Play','Phát');
- if(stop)stop.disabled=gaState==='stopped';
+ if(stop)stop.disabled=gaState==='stopped'&&gaPreview===null;
 }
 function gaRender(focus){
  if(page!=='gaccompany')return;
@@ -476,11 +506,15 @@ function gaccompanyPage(){
  const strip=chords.map((x,i)=>'<button type="button" class="bs-chip'+(i===line.segments[n].chord?' active':'')+(i<line.from||i>line.to?' bs-outside':'')+'" data-ga-chord="'+i+'" onclick="gaJump('+i+')"><strong>'+escapeHTML(x.label+(gaShapes.chords[i]!==x.c?' → '+gaShapes.chords[i].label:''))+'</strong><small>'+x.beats+(x.known?'':'?')+'</small></button>').join('');
  const controls='<div class="ga-controls">'+picker+gaField('pattern',t('Style and pattern','Phong cách và kiểu đệm'),"gaSet('pattern',this.value)",gaPatternOptions())+'<div class="field ga-bpm"><label for="ga-bpm">BPM</label><input id="ga-bpm" type="number" min="30" max="240" value="'+data.bpm+'" onchange="gaSet(\'bpm\',this.value)"></div></div>'+
   '<p class="small ga-how">'+t(...pattern.how)+'</p>'+(pattern.power?gaCheck('power',t('Play power chords (root and 5th, no 3rd)','Đánh power chord (gốc và quãng 5, bỏ quãng 3)')):'');
- const transport='<div class="bs-bar"><button type="button" id="ga-play" class="btn" onclick="gaToggle()">'+t('Play','Phát')+'</button><button type="button" id="ga-stop" class="btn secondary" onclick="gaStop()" disabled>'+t('Stop','Dừng')+'</button><p id="gaStatus" class="small" role="status">'+(gaState==='paused'?t('Paused.','Đã tạm dừng.'):t('Ready.','Sẵn sàng.'))+'</p></div>';
+ const transport='<div class="bs-bar"><button type="button" id="ga-play" class="btn" onclick="gaToggle()">'+t('Play','Phát')+'</button><button type="button" id="ga-stop" class="btn secondary" onclick="gaStop()"'+(gaState==='stopped'&&gaPreview===null?' disabled':'')+'>'+t('Stop','Dừng')+'</button><p id="gaStatus" class="small" role="status">'+(gaState==='paused'?t('Paused.','Đã tạm dừng.'):t('Ready.','Sẵn sàng.'))+'</p></div>';
  const notes=[],estimated=chords.filter(x=>!x.known).length;
  if(line.bar.adapted&&!line.bar.edited)notes.push(gaAdaptText(data.meter));
  if(estimated)notes.push(t(estimated+' of '+chords.length+' chord lengths are estimated (marked ?). A chord chart does not give exact timing or the original arrangement.','Độ dài '+estimated+'/'+chords.length+' hợp âm là ước lượng (đánh dấu ?). Bảng hợp âm không cho biết nhịp chính xác hay bản phối gốc.'));
  if(line.segments.some(s=>s.cells.some(x=>x.added)))notes.push(t('A “+” marks a stroke added so a new chord sounds as soon as it starts.','Dấu “+” là cú đánh thêm vào để hợp âm mới vang ngay khi bắt đầu.'));
+ if(line.lead||line.tail){
+  const pad=[[line.lead,'before the first chord','trước hợp âm đầu'],[line.tail,'after the last chord','sau hợp âm cuối']].filter(x=>x[0]).map(([ticks,en,vi])=>t(ticks/bsBeat+' beat '+en,ticks/bsBeat+' phách '+vi)).join(t(' and ',' và '));
+  notes.push(t('These chords do not begin and end on a beat. Playback adds a rest of '+pad+' so the metronome stays steady; chord lengths are unchanged.','Đoạn này không bắt đầu và kết thúc đúng phách. Khi phát có thêm khoảng nghỉ '+pad+' để máy đếm nhịp luôn đều; độ dài hợp âm không đổi.'));
+ }
  if(data.trimmed)notes.push(t('Only the first '+bsMaxChords+' chords are used.','Chỉ dùng '+bsMaxChords+' hợp âm đầu.'));
  const chordOptions=chords.map((x,i)=>[i,(i+1)+'. '+x.label]);
  const about=fold('ga-about',t('How to play it, when and common mistakes','Cách đánh, khi nào dùng và lỗi thường gặp'),'<p><b>'+t('How','Cách đánh')+':</b> '+t(...pattern.how)+'</p><p><b>'+t('When','Khi nào')+':</b> '+t(...pattern.when)+'</p><p><b>'+t('Watch out','Lưu ý')+':</b> '+t(...pattern.mistake)+'</p><p class="small">'+t('These patterns are examples, not rules for a genre. Playback is a simple synth: accents are louder, muted strokes are a short chop and palm muting a short, dull note. It does not sound like a real guitar.','Các kiểu này là ví dụ, không phải quy tắc của thể loại. Âm phát là tổng hợp đơn giản: nốt nhấn to hơn, chặn tiếng là tiếng cụt, palm mute là nốt ngắn và đục. Không giống guitar thật.')+'</p>');
