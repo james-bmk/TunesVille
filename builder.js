@@ -180,11 +180,12 @@ function builderPick(field,value){
 const builderPickedRaw=()=>bhBuild(builderPicked.pc,builderPicked.q,builderPicked.bass<0?null:builderPicked.bass,bhKey());
 
 // ---------- Sound ----------
-let builderRun=null,builderClicks=new Set();
+let builderRun=null,builderClicks=new Set(),builderHearing=false,builderHearTimer=null;
 function builderStopAudio(){for(const voice of builderVoices){try{voice()}catch{}}builderVoices.clear();builderClicks.forEach(c=>c.stop());builderClicks.clear();}
 function builderStop(update=true){
  if(builderTimer!==null){clearTimeout(builderTimer);builderTimer=null;}
- builderPlaying=false;builderActive=-1;builderRun=null;builderStopAudio();
+ if(builderHearTimer!==null){clearTimeout(builderHearTimer);builderHearTimer=null;}
+ builderHearing=false;builderPlaying=false;builderActive=-1;builderRun=null;builderStopAudio();
  if(update&&page==='builder')builderRender();
 }
 function builderPitchList(c){
@@ -207,28 +208,38 @@ function builderSound(c,dur,when){
    const length=Math.max(.17,dur-delay);g.gain.setValueAtTime(.0001,start);g.gain.exponentialRampToValueAtTime(volume,start+.018);g.gain.exponentialRampToValueAtTime(volume*.3,start+Math.min(.2,length*.5));g.gain.exponentialRampToValueAtTime(.0001,start+length);
    const oscillators=[];let remaining=3;
    for(let h=1;h<=3;h++){const o=a.createOscillator(),harm=a.createGain();o.type='sine';o.frequency.value=440*2**((m-69)/12)*h;harm.gain.value=[1,.26,.09][h-1];o.connect(harm).connect(g);o.start(start);o.stop(start+length+.04);oscillators.push(o);o.onended=()=>{o.disconnect();harm.disconnect();if(--remaining===0){g.disconnect();builderVoices.delete(stop)}};}
-   const stop=()=>{const now=a.currentTime;g.gain.cancelScheduledValues(now);g.gain.setTargetAtTime(.0001,now,.015);oscillators.forEach(o=>{try{o.stop(now+.05)}catch{}})};
+   const stop=()=>{const now=a.currentTime;
+    // A note still waiting to start is dropped outright.
+    if(start>now){g.disconnect();oscillators.forEach(o=>{try{o.stop(now)}catch{}});return;}
+    g.gain.cancelScheduledValues(now);g.gain.setTargetAtTime(.0001,now,.015);oscillators.forEach(o=>{try{o.stop(now+.05)}catch{}})};
    builderVoices.add(stop);
   });
  }catch{toast(bhT('Audio is not available in this browser.','Trình duyệt này không phát được âm thanh.'))}
 }
 // Plays chords one after another, for previews and for hearing a substitute in context.
 function builderHear(...raws){
- builderStop(false);const chords=raws.map(parseSongChord).filter(Boolean);if(!chords.length)return;
+ builderStop(false);const chords=raws.map(parseSongChord).filter(Boolean);
+ if(!chords.length){builderPaint(0);return;}
  let now=0;try{now=audio().currentTime}catch{}
  chords.forEach((c,i)=>builderSound(c,1.15,now+.05+i*1.1));
+ builderAudition(.05+(chords.length-1)*1.1+1.2);
+}
+// Stop stays available while a preview sounds; the controls return to rest when it ends.
+function builderAudition(seconds){
+ builderHearing=true;builderPaint(0);
+ builderHearTimer=setTimeout(()=>{builderStop(false);builderPaint(0)},seconds*1000);
 }
 const builderClock=()=>{try{return audio().currentTime}catch{return Date.now()/1000}};
 function builderPaint(beat){
  document.querySelectorAll('[data-builder-index]').forEach(el=>el.classList.toggle('active',Number(el.dataset.builderIndex)===builderActive));
  const play=$('#builderPlay'),stop=$('#builderStop'),now=$('#builderNow');
  if(play)play.textContent=builderPlaying?bhT('Stop playback','Dừng phát'):bhT('Play progression','Phát vòng hợp âm');
- if(stop)stop.disabled=builderActive<0&&!builderPlaying;
+ if(stop)stop.disabled=builderActive<0&&!builderPlaying&&!builderHearing;
  const item=builder.items[builderActive],e=item&&builderEntry(item);
  if(now)now.textContent=e?(e.quality.label+' · '+(beat?bhT('Beat ','Phách ')+beat+'/'+builderLength(item)+' · ':'')+e.quality.pcs.map(pc=>songSpell(e.quality,pc)).join(' · ')):bhT('Ready to play','Sẵn sàng phát');
 }
 function builderPreview(i){
- const item=builder.items[i];if(!item)return;builderStop(false);builderSel=i;builderRender();builderActive=i;builderSound(builderEntry(item).quality,1.3);builderPaint(0);
+ const item=builder.items[i];if(!item)return;builderStop(false);builderSel=i;builderRender();builderActive=i;builderSound(builderEntry(item).quality,1.3);builderAudition(1.4);
 }
 // The Play Along timing engine on the audio clock: ticks, a short look-ahead and one timer.
 function builderPlay(){
@@ -238,19 +249,19 @@ function builderPlay(){
  if(builder.instrument==='guitar')builder.items.forEach(x=>builderPitchList(builderEntry(x).quality));
  const line={meter:builderMeter(),total:0},queue=[],spans=[];
  builder.items.forEach((x,n)=>{const ticks=Math.round(builderLength(x)*bsBeat);queue.push({at:line.total,n});spans.push([line.total,ticks]);line.total+=ticks;});
- for(let at=0;at<line.total;at+=bsBeat)queue.push({at,click:at%(line.meter*bsBeat)===0});
- queue.sort((a,b)=>a.at-b.at);
- builderRun={...bsNewRun(line,queue,{bpm:builder.bpm,position:0,countIn:false,now:builderClock()}),spans,beat:0};
+ builderRun={...bsNewRun(line,queue,{bpm:builder.bpm,position:0,countIn:false,now:builderClock()}),spans,beat:0,meter:line.meter,click:0};
  builderPlaying=true;builderActive=0;builderPaint(1);builderPump();
 }
 function builderPump(){
  if(!builderPlaying||page!=='builder'){builderStop(false);return;}
  const run=builderRun,now=builderClock();
  for(const c of builderClicks)if(c.when<now-1)builderClicks.delete(c);
- bsDue(run,now,builder.loop,(q,when)=>{
-  if(q.click===undefined)builderSound(builderEntry(builder.items[q.n]).quality,run.spans[q.n][1]*run.spt*.98,when);
-  else if(builder.metronome){const stop=clickSound(q.click,when);if(stop)builderClicks.add({stop,when});}
- });
+ bsDue(run,now,builder.loop,(q,when)=>builderSound(builderEntry(builder.items[q.n]).quality,run.spans[q.n][1]*run.spt*.98,when));
+ // The click counts beats on its own, so a loop that ends mid-beat or mid-bar never bends it.
+ for(const end=builder.loop?Infinity:(run.pass+1)*run.total;run.click*bsBeat<end;run.click++){
+  const when=run.origin+run.click*bsBeat*run.spt;if(!(when<=now+bsAhead))break;
+  if(builder.metronome&&when>=now-.05){const stop=clickSound(run.click%run.meter===0,when);if(stop)builderClicks.add({stop,when});}
+ }
  const passed=(now-run.origin)/run.spt;
  if(!builder.loop&&run.index>=run.queue.length&&passed>=(run.pass+1)*run.total){builderStop();return;}
  if(passed>=0){
@@ -342,7 +353,7 @@ function builderSubstitutionView(i,c,next,key){
    const raw=escapeHTML(x.raw),kept=c.pcs.filter(p=>x.chord.pcs.includes(p)),bk='sub-'+group+'-'+n,context=[prev&&bhRaw(prev),x.raw,next&&bhRaw(next)].filter(Boolean).map(r=>"'"+escapeHTML(r)+"'").join(',');
    return '<li><div class="bld-suggestion-name"><strong>'+escapeHTML(x.chord.label)+'</strong><span class="bld-roman">'+escapeHTML(bhRomanIn(x.chord,next,key))+'</span></div>'+
    '<p class="small">'+bhT('Stays: ','Giữ: ')+escapeHTML(kept.length?ciNames(c,kept):bhT('no shared notes','không có nốt chung'))+'<br>'+bhT('Changes: ','Đổi: ')+escapeHTML(ciDiffText(c,x.chord).join(' '))+'</p>'+
-   '<p>'+escapeHTML(bhT(...x.why))+(x.outside.length?' '+bhT('Adds colour from outside the key: ','Mang màu ngoài tông: ')+escapeHTML(x.outside.join(' '))+'.':'')+'</p>'+
+   '<p>'+escapeHTML(bhT(...x.why))+(x.outside.length?' '+bhT('Notes outside the key: ','Nốt ngoài tông: ')+escapeHTML(x.outside.join(' '))+'.':'')+'</p>'+
    '<div class="bld-row">'+bhButton(bhT('Hear','Nghe'),"builderHear('"+raw+"')",bk+'-hear','ghost smallbtn')+bhButton(bhT('In context','Trong ngữ cảnh'),'builderHear('+context+')',bk+'-context','ghost smallbtn')+bhButton(bhT('Apply','Áp dụng'),"builderReplace("+i+",'"+raw+"')",bk+'-apply','secondary smallbtn',' aria-label="'+escapeHTML(bhT('Replace with ','Thay bằng ')+x.chord.label)+'"')+'</div></li>';
   }).join('')+'</ul>';
  }).join('');
@@ -373,10 +384,10 @@ function builderPage(){
  <div class="builder-count">${entries.length} / 32 ${bhT('chords','hợp âm')} · ${Math.ceil(total/meter)} ${bhT('bars','ô nhịp')} · ${Math.round(seconds)} ${bhT('sec','giây')}</div>
  <div class="builder-sequence">${entries.length?entries.map((e,i)=>{const c=e.quality,roman=bhRomanIn(c,builderNeighbour(i,1),key),label=escapeHTML(c.label);return `<div class="builder-slot ${builderActive===i?'active':''} ${builderSel===i?'selected':''}" data-builder-index="${i}"><button type="button" class="builder-slot-note" data-bk="slot-${i}" aria-pressed="${builderSel===i}" onclick="builderPreview(${i})" aria-label="${escapeHTML(bhT('Select and hear ','Chọn và nghe ')+c.label+', '+bhT('bar ','ô nhịp ')+places[i].bar+', '+bhBeats(lengths[i]))}"><small>${bhT('Bar ','Ô ')}${places[i].bar} · ${bhBeats(lengths[i])}</small><strong>${label}</strong><span class="bld-roman">${escapeHTML(roman)}</span><span>${escapeHTML(bhNotes(c))}</span></button><div class="builder-slot-tools">${[['‹',`builderMove(${i},-1)`,bhT('Move earlier','Chuyển lên trước'),i===0,'earlier'],['›',`builderMove(${i},1)`,bhT('Move later','Chuyển ra sau'),i===entries.length-1,'later'],['⧉',`builderDuplicate(${i})`,bhT('Duplicate','Nhân đôi'),entries.length>=32,'copy'],['×',`builderRemove(${i})`,bhT('Remove','Xóa'),false,'remove']].map(([text,fn,name,off,id])=>`<button type="button" data-bk="${id}-${i}" onclick="${fn}" aria-label="${escapeHTML(name+' '+c.label)}" title="${escapeHTML(name)}" ${off?'disabled':''}>${text}</button>`).join('')}</div></div>`}).join(''):'<div class="builder-empty">'+bhT('Add a suggested chord or load a preset to start your loop.','Thêm một hợp âm gợi ý hoặc nạp mẫu để bắt đầu.')+'</div>'}</div>
  <div class="builder-transport">
- <div class="builder-play-actions"><button type="button" class="btn" id="builderPlay" onclick="builderPlay()" ${none}>${builderPlaying?bhT('Stop playback','Dừng phát'):bhT('Play progression','Phát vòng hợp âm')}</button><button type="button" id="builderStop" class="btn secondary" onclick="builderStop()" ${builderPlaying||builderActive>=0?'':'disabled'}>${bhT('Stop','Dừng')}</button></div>
+ <div class="builder-play-actions"><button type="button" class="btn" id="builderPlay" onclick="builderPlay()" ${none}>${builderPlaying?bhT('Stop playback','Dừng phát'):bhT('Play progression','Phát vòng hợp âm')}</button><button type="button" id="builderStop" class="btn secondary" onclick="builderStop()" ${builderPlaying||builderHearing||builderActive>=0?'':'disabled'}>${bhT('Stop','Dừng')}</button></div>
  <div class="builder-now" id="builderNow" role="status">${playing?escapeHTML(playing.quality.label+' · '+bhNotes(playing.quality)):bhT('Ready to play','Sẵn sàng phát')}</div>
  <div class="builder-transport-settings"><div class="field"><label for="builderBpm">${bhT('Tempo (BPM)','Nhịp độ (BPM)')}</label><input type="number" min="40" max="220" id="builderBpm" data-bk="builderBpm" value="${builder.bpm}" onchange="builderSet('bpm',this.value)"></div>${bhField('builderMeter',bhT('Beats per bar','Số phách mỗi ô nhịp'),"builderSet('meter',this.value)",opts(builderMeters,meter))}${bhField('builderInstrument',bhT('Instrument sound','Âm nhạc cụ'),"builderSet('instrument',this.value)",opts([['piano','Piano'],['guitar','Guitar'],['bass',bhT('Bass (root notes)','Bass (nốt gốc)')]],builder.instrument))}</div>
- <div class="builder-checks"><label><input type="checkbox" ${builder.loop?'checked':''} onchange="builderToggle('loop',this.checked)"> ${bhT('Loop','Lặp lại')}</label><label><input type="checkbox" ${builder.metronome?'checked':''} onchange="builderToggle('metronome',this.checked)"> ${bhT('Metronome click','Gõ nhịp (metronome)')}</label></div></div>
+ <div class="builder-checks"><label><input type="checkbox" ${builder.loop?'checked':''} onchange="builderToggle('loop',this.checked)"> ${bhT('Loop','Lặp lại')}</label><label><input type="checkbox" ${builder.metronome?'checked':''} onchange="builderToggle('metronome',this.checked)"> ${bhT('Metronome click','Gõ nhịp (metronome)')}</label></div>${padded?'<p class="small">'+bhT('This progression does not end on a bar line. Looped, it restarts mid-bar while the click keeps steady time.','Vòng này không kết thúc đúng vạch nhịp. Khi lặp, nó bắt đầu lại giữa ô nhịp còn tiếng gõ vẫn giữ đều.')+'</p>':''}</div>
  ${builderSelectedView(key)}
  ${fold('builder-timing',bhT('Detailed timing and transpose','Nhịp chi tiết và chuyển tông'),'<div class="bld-fields">'+bhField('builderBeats',bhT('Usual chord length (beats)','Độ dài hợp âm mặc định (phách)'),"builderSet('beats',this.value)",opts([...new Set([2,3,4,6,8,builder.beats])].sort((a,b)=>a-b),builder.beats))+'</div><p class="small">'+bhT('Choose 2 with a 4-beat bar to fit two chords in each bar. A single chord can have its own length under "Length and slash bass".','Chọn 2 với ô 4 phách để mỗi ô có hai hợp âm. Từng hợp âm có thể đặt độ dài riêng ở mục "Độ dài và bass slash".')+'</p><div class="bld-row">'+bhButton(bhT('Transpose down ½','Hạ ½ cung'),'builderTranspose(-1)','bh-down','ghost')+bhButton(bhT('Transpose up ½','Nâng ½ cung'),'builderTranspose(1)','bh-up','ghost')+'</div>')}
  <p id="builderMessage" class="feedback" role="status">${escapeHTML(builderMessage)}</p></section>

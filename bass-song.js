@@ -77,6 +77,9 @@ function bsRead(id,use){
   key=bsKeyOf(song.key);
  }
  if(!bsMeters.includes(meter))meter=4;
+ // A saved progression holds 32 chords at most but spells long ones out bar by bar. Past the limit, repeats
+ // are joined back into one chord of the same total length, so no beat is lost.
+ if(raw.length>bsMaxChords&&id.startsWith('song:progression-'))raw=raw.reduce((out,x)=>{const last=out.at(-1);if(last&&last.raw===x.raw&&last.section===x.section){last.beats+=x.beats;last.known=last.known&&x.known}else out.push({...x});return out},[]);
  const trimmed=raw.length>bsMaxChords;raw=raw.slice(0,bsMaxChords);
  const sig=bsHash(meter+'|'+raw.map(x=>x.raw+':'+x.beats).join(' ')),stored=bsStored(store),shift=use.transpose||0;
  let start=0;

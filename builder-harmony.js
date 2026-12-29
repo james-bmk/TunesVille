@@ -159,7 +159,7 @@ function bhColourful(prev,key){
  for(const degree of top){
   const base=builderChordAt(degree).quality,pc=base.pc,dominant=builderModes[key.id].seven[degree]==='7';
   const types=(dominant?['9','13','7sus4','sus4']:bhColourTypes[builderModes[key.id].tri[degree]]).filter(q=>q!==base.q&&cpQualities[q].ints.every(i=>key.pcs.includes(bhMod(pc+i))));
-  for(const q of types.slice(0,2)){const item=bhItem(pc,q,key,null),c=parseSongChord(item.raw),sound=ciQualities[q][0];item.why=['A richer '+base.label+'. '+sound[0],'Phiên bản giàu màu hơn của '+base.label+'. '+sound[1]];out.push(item);}
+  for(const q of types.slice(0,2)){const item=bhItem(pc,q,key,null),c=parseSongChord(item.raw),sound=ciQualities[q][0];const kind=bhHasThird(base)&&!bhHasThird(c)?['A suspended '+base.label+'. ','Phiên bản treo của '+base.label+'. ']:base.pcs.every(p=>c.pcs.includes(p))?['A richer '+base.label+'. ','Phiên bản giàu màu hơn của '+base.label+'. ']:['Another colour on '+base.label+'. ','Một màu khác của '+base.label+'. '];item.why=[kind[0]+sound[0],kind[1]+sound[1]];out.push(item);}
  }
  const first=builderChordAt(top[0]).quality,major=first.labels.includes('3'),pc=bhMod(first.pc+(major?9:3)),degree=key.pcs.indexOf(pc);
  if(degree>=0){const chord=builderChordAt(degree).quality;if(chord.pc!==prev?.pc&&ciWithin(chord,key.pcs))out.splice(2,0,{raw:bhRaw(chord),roman:bhRoman(chord,key),why:['Shares notes with '+first.label+', so it can stand in for it.','Có nốt chung với '+first.label+' nên có thể thay cho nó.']});}
@@ -187,28 +187,40 @@ function bhSuggest(prev,key=bhKey()){
 
 // ---------- Substitutions ----------
 const bhSubGroups={ext:['Extensions','Mở rộng'],colour:['Suspended and added notes','Treo và thêm nốt'],relative:['Relative chords','Hợp âm họ hàng'],borrow:['Borrowed (modal interchange)','Hợp âm vay mượn'],secondary:['Secondary dominant','Át phụ'],tritone:['Tritone substitution','Thay thế ba cung']};
+// What a swap on the same root changes.
+function bhDifference(c,chord){
+ const added=ciNames(chord,chord.pcs.filter(p=>!c.pcs.includes(p))),removed=ciNames(c,c.pcs.filter(p=>!chord.pcs.includes(p)));
+ if(added&&removed)return ['Same root: swaps '+removed+' for '+added+'.','Cùng nốt gốc: đổi '+removed+' lấy '+added+'.'];
+ if(added)return ['Same root: adds '+added+' for more colour.','Cùng nốt gốc: thêm '+added+' cho đậm màu.'];
+ if(removed)return ['Same root: leaves out '+removed+' for a plainer sound.','Cùng nốt gốc: bỏ '+removed+' nên nghe gọn hơn.'];
+ return ['The same notes under another name.','Cùng các nốt, tên gọi khác.'];
+}
+const bhShared=(a,b)=>a.pcs.filter(p=>b.pcs.includes(p));
+const bhHasThird=c=>c.labels.includes('3')||c.labels.includes('♭3');
 function bhSubstitutions(c,next,key=bhKey()){
  const out=[],seen=new Set([bhRaw(c)]),degree=key.pcs.indexOf(c.pc),family=ciFamily(c.q),dominant=bhDominantType(c)||!key.modal&&c.q===''&&bhMod(c.pc-key.pc)===7;
  const add=(group,pc,q,why,spelled)=>{
   // A written slash bass stays only where the new chord still contains that note.
   const bass=c.bass!==c.pc&&cpQualities[q].ints.some(i=>bhMod(pc+i)===c.bass)?c.bass:null,raw=spelled?bass===null||bass===pc?spelled:bhAddBass(spelled,bass,key):bhBuild(pc,q,bass,key);
   if(seen.has(raw))return;seen.add(raw);const chord=parseSongChord(raw),outside=bhOutside(chord,key);
-  out.push({group,raw,chord,why,outside});
+  out.push({group,raw,chord,why:typeof why==='function'?why(chord):why,outside});
  };
  const minor=c.labels.includes('♭3'),dim=c.q==='dim'||c.q==='dim7'||c.q==='m7b5';
- const richer=['The same root and family, with more notes for colour.','Cùng nốt gốc, cùng họ, thêm nốt cho đậm màu.'];
- for(const q of dim?['dim7','m7b5']:dominant?['7','9','13','7b9','7#9','11']:minor?['m7','m9','m11','m6','m13','mmaj7']:['maj7','maj9','6','69','maj13'])add('ext',c.pc,q,richer);
- if(!dim)for(const q of dominant?['7sus4','sus4']:['sus2','sus4',minor?'madd9':'add9',...(minor?[]:['add11'])])add('colour',c.pc,q,q.includes('sus')?['The 3rd steps aside, so it floats and can fall back to '+c.label+'.','Quãng 3 tạm vắng nên nghe lơ lửng và có thể về lại '+c.label+'.']:['An extra note for sparkle, without changing the chord’s job.','Thêm một nốt cho lấp lánh, không đổi vai trò hợp âm.']);
+ for(const q of dim?['dim7','m7b5']:dominant?['7','9','13','7b9','7#9','11']:minor?['m7','m9','m11','m6','m13','mmaj7']:['maj7','maj9','6','69','maj13'])add('ext',c.pc,q,chord=>bhDifference(c,chord));
+ if(!dim)for(const q of dominant?['7sus4','sus4']:['sus2','sus4',minor?'madd9':'add9',...(minor?[]:['add11'])])add('colour',c.pc,q,chord=>q.includes('sus')&&bhHasThird(c)?['The 3rd steps aside, so it floats and can fall back to '+c.label+'.','Quãng 3 tạm vắng nên nghe lơ lửng và có thể về lại '+c.label+'.']:bhDifference(c,chord));
  if(family!=='power'&&!dim&&!c.q.includes('sus')&&!dominant)for(const [s,q] of minor?[[3,''],[8,'']]:[[9,'m'],[4,'m']]){
   if(!cpQualities[q].ints.every(i=>key.pcs.includes(bhMod(c.pc+s+i))))continue;
-  add('relative',bhMod(c.pc+s),q,['Shares two notes with '+c.label+', so it can take its place with a different mood.','Chung hai nốt với '+c.label+' nên thay được, với sắc thái khác.']);
+  add('relative',bhMod(c.pc+s),q,chord=>{const shared=bhShared(c,chord),n=shared.length,names=ciNames(c,shared);return ['Shares '+n+(n===1?' note (':' notes (')+names+') with '+c.label+', so it can take its place with a different mood.','Chung '+n+' nốt ('+names+') với '+c.label+' nên thay được, với sắc thái khác.'];});
  }
  const parallel=key.mode.steps[2]===4?'minor':'major';
  if(degree>=0){const seventh=c.pcs.length>3,p=builderModes[parallel];add('borrow',bhMod(key.pc+p.steps[degree]),(seventh?p.seven:p.tri)[degree],['The same step of the parallel '+parallel+' key: the mood turns while home stays put.','Cùng bậc ở giọng '+(parallel==='major'?'trưởng':'thứ')+' cùng chủ âm: đổi sắc thái mà chủ âm giữ nguyên.']);}
  if(next){
   const pc=bhMod(next.pc+7),to=key.pcs.indexOf(next.pc);
   if(to>=0&&builderModes[key.id].tri[to]!=='dim')add('secondary',pc,'7',to===0?['The V7 of the key, leading into '+next.label+'.','Hợp âm V7 của tông, dẫn vào '+next.label+'.']:['A temporary V that leads into '+next.label+', the chord that follows.','V tạm thời dẫn vào '+next.label+', hợp âm đi ngay sau.'],bhToward(next.pc,7,4,'7',key));
-  add('tritone',bhMod(next.pc+1),'7',['It shares its two tension notes with the V7 of '+next.label+', and the bass slides down a half step.','Chung hai nốt tạo sức căng với V7 của '+next.label+', và bass trượt xuống nửa cung.'],bhToward(next.pc,1,1,'7',key));
- }else if(bhDominantType(c))add('tritone',bhMod(c.pc+6),'7',['It shares the 3rd and ♭7 with '+c.label+', swapped over.','Chung quãng 3 và ♭7 với '+c.label+', đổi chỗ cho nhau.']);
+  add('tritone',bhMod(next.pc+1),'7',chord=>{
+   const names=ciNames(chord,bhShared(chord,cpChord(bhMod(next.pc+7),'7'))),slides=chord.bass===chord.pc&&next.bass===next.pc;
+   return ['Shares '+names+' with the V7 of '+next.label+(slides?', and the bass slides down a half step.':'.'),'Chung '+names+' với V7 của '+next.label+(slides?', và bass trượt xuống nửa cung.':'.')];
+  },bhToward(next.pc,1,1,'7',key));
+ }else if(bhDominantType(c))add('tritone',bhMod(c.pc+6),'7',chord=>{const names=ciNames(chord,bhShared(chord,c));return ['A dominant from the root a tritone away. It shares '+names+' with '+c.label+'.','Hợp âm át có nốt gốc cách ba cung. Nó chung '+names+' với '+c.label+'.'];});
  return out;
 }

@@ -1723,3 +1723,63 @@ test('Solo Builder takes split bars it can time exactly and refuses the rest',()
  run("builder.items=[{chord:'C',beats:.5},{chord:'G',beats:3.5}]");
  assert.equal(run('builderSoloBars()'),null);run("uiLang='en'");assert.match(run('builderPage()'),/gsSoloFromBuilder\(\)" disabled/);
 });
+// A fake audio graph that records when each note starts and stops, with timers run by hand.
+const pbAudio=ctx=>{const notes=[],timers=new Map(),param={value:0,setValueAtTime(){},exponentialRampToValueAtTime(){},cancelScheduledValues(){},setTargetAtTime(){}};let now=10,id=0;
+ const node=extra=>({connect(n){return n},disconnect(){this.off=true},...extra});
+ ctx.audio=()=>({get currentTime(){return now},destination:{},createGain:()=>node({gain:param}),createOscillator:()=>{const note=node({frequency:{value:0},start(t){note.from=t},stop(t){note.until=t}});notes.push(note);return note}});
+ ctx.setTimeout=(fn,ms)=>{timers.set(++id,{fn,ms});return id};ctx.clearTimeout=t=>timers.delete(t);
+ return {notes,timers,advance(s){now+=s},get now(){return now},fire(){const list=[...timers.values()];timers.clear();list.forEach(t=>t.fn())}};
+};
+test('The Builder click stays even when a loop ends mid-beat or mid-bar',()=>{
+ for(const [chords,meter,bpm] of [["[{chord:'C',beats:1.5}]",4,60],["[{chord:'C',beats:.5}]",3,60],["[{chord:'C',beats:4},{chord:'G',beats:1.5}]",4,60],["[{chord:'C'},{chord:'G'}]",4,60]]){
+  const {run,ctx}=pbBoot(),audio=pbAudio(ctx),clicks=[];ctx.clickSound=(accent,when)=>{clicks.push([accent,when]);return ()=>{}};
+  run(`builderSound=()=>{};page='builder';builder.items=${chords};builder.beats=4;builder.meter=${meter};builder.bpm=${bpm};builder.loop=true;builder.metronome=true;builderPlay()`);
+  for(let i=0;i<500;i++){audio.advance(.025);run('builderPump()');}
+  assert.ok(clicks.length>10,chords);
+  assert.deepEqual([...new Set(clicks.slice(1).map((c,i)=>(c[1]-clicks[i][1]).toFixed(3)))],['1.000'],chords+' click spacing');
+  assert.deepEqual(clicks.map(c=>c[0]),clicks.map((c,i)=>i%meter===0),chords+' accents');
+ }
+ const {run}=pbBoot();run("builder.items=[{chord:'C',beats:1.5}]");assert.match(run('builderPage()'),/does not end on a bar line/);
+ run("builder.items=[{chord:'C'}]");assert.doesNotMatch(run('builderPage()'),/does not end on a bar line/);
+});
+test('Every Builder preview can be stopped, cancels its notes and returns the controls to rest',()=>{
+ for(const [start,seconds] of [["builderHear('C')",1.25],["builderHear('Dm7','G7','Cmaj7')",3.45],['builderPreview(0)',1.4]]){
+  const {run,ctx}=pbBoot(),audio=pbAudio(ctx),stopOff=()=>/id="builderStop"[^>]*disabled/.test(run('builderPage()'));
+  run("page='builder';builder.instrument='piano'");assert.equal(stopOff(),true);
+  run(start);assert.equal(stopOff(),false,start+' enables Stop');assert.equal(run('builderHearing'),true);
+  assert.equal(Math.round([...audio.timers.values()][0].ms),seconds*1000,start);
+  run('builderStop()');
+  assert.equal(audio.timers.size,0);assert.equal(run('builderVoices.size&&builderHearing'),0);
+  assert.ok(audio.notes.length&&audio.notes.every(n=>n.until<=Math.max(n.from,audio.now+.05)),start+' cancels scheduled notes');
+  assert.ok(audio.notes.filter(n=>n.from>audio.now).every(n=>n.until===audio.now),start+' never starts a waiting note');
+  assert.equal(stopOff(),true,start+' rests after Stop');
+  run(start);audio.advance(seconds);audio.fire();assert.equal(run('builderHearing'),false);assert.equal(run('builderActive'),-1);assert.equal(stopOff(),true,start+' rests when it ends');
+ }
+});
+test('A long saved progression keeps every beat in Play Along and Accompaniment',()=>{
+ for(const [meter,items] of [[2,"Array.from({length:32},()=>({chord:'C',beats:16}))"],[2,"Array.from({length:32},(_,i)=>({chord:i%2?'G7':'C13',beats:16}))"],[4,"Array.from({length:32},(_,i)=>({chord:i%2?'F':'C',beats:i%2?12:16}))"],[3,"Array.from({length:32},(_,i)=>({chord:i%2?'Am':'E',beats:7.5}))"]]){
+  const {run}=pbBoot();run(`builder.items=${items};builder.meter=${meter};builder.beats=${meter};go=p=>{page=p};openSong=id=>{songSelectedId=id};builderSaveSong()`);
+  const total=run('builder.items.reduce((n,x)=>n+builderLength(x),0)'),bars=Math.ceil(total/meter),id="'song:'+userSongs.at(-1).id";
+  for(const [open,song] of [['bsOpen('+id+');bsBuild()','bsSong'],['paOpen('+id+');paBuild()','paSong']]){
+   run(open+';0');assert.equal(run(song+'.trimmed'),false,meter+' '+song);
+   assert.equal(run(`${song}.chords.reduce((n,c)=>n+c.beats,0)`),bars*meter,meter+' '+song+' beats');
+  }
+ }
+ // Other long songs are read as before, with the same notice.
+ const {run}=pbBoot();run("userSongs.push({id:'mine',title:'Long',key:'C',bpm:80,beats:4,chart:Array(60).fill('| C | C | C | C |').join('\\n')})");
+ assert.equal(run("(d=>d.chords.length+' '+d.trimmed)(bsRead('song:mine',{}))"),'200 true');
+});
+test('Substitution explanations match the notes that actually differ',()=>{
+ const {run}=pbBoot();
+ assert.equal(run("JSON.stringify([bhSubstitutions(parseSongChord('C6'),null).find(x=>x.raw==='Am').why[0],bhSubstitutions(parseSongChord('C13'),null).find(x=>x.raw==='C7').why[0]])"),
+  '["Shares 3 notes (C E A) with C6, so it can take its place with a different mood.","Same root: leaves out D A for a plainer sound."]');
+ assert.equal(run(`(()=>{for(let k=0;k<12;k++)for(const mode of ['major','minor','dorian'])for(const q of Object.keys(cpQualities)){builder.key=k;builder.mode=mode;const c=cpChord(k,q);
+  for(const next of [null,builderChordAt(0).quality,parseSongChord(bhRaw(builderChordAt(3).quality)+'/'+songNames[(k+9)%12].replace('♯','#').replace('♭','b'))])for(const x of bhSubstitutions(c,next)){
+   const why=x.why[0],added=x.chord.pcs.filter(p=>!c.pcs.includes(p)).length,removed=c.pcs.filter(p=>!x.chord.pcs.includes(p)).length,shared=x.chord.pcs.length-added,where=c.label+' '+x.raw+': '+why;
+   if(/: adds /.test(why)&&(!added||removed)||/: leaves out /.test(why)&&(added||!removed)||/: swaps /.test(why)&&(!added||!removed))return where;
+   const count=why.match(/Shares (\\d+) notes?/);if(count&&+count[1]!==shared)return where;
+   if(/3rd steps aside/.test(why)&&!(bhHasThird(c)&&!bhHasThird(x.chord)))return where;
+   if(/bass slides/.test(why)&&(x.chord.bass!==(next.bass+1)%12))return where;
+   if(!x.why[1]||/undefined/.test(why+x.why[1]))return where;}
+ }return 'ok'})()`),'ok');
+});
