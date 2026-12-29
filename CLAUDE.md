@@ -73,7 +73,7 @@ authorization. Use original or public-domain examples. Users' own imports stay o
 - Never commit API keys, tokens, credentials or user songbooks. Frontend code cannot keep secrets.
 - Preserve stored data: `localStorage` keys `fretlab-data-v1`, `fretlab-songbook-v1`,
   `fretlab-songbook-recovery-*`, `fretlab-builder-v1`, `fretlab-bass-fill-v1`, `fretlab-bass-genre-v1`, `fretlab-bass-guide-slow-v1`, `fretlab-bass-editor-v1`, `fretlab-bass-editor-fill-*`, `fretlab-bass-editor-draft-*`, `fretlab-bass-editor-migrated-v1`, `fretlab-bass-editor-recovery-*`, `fretlab-bass-editor-hidden-*`, `fretlab-lang-v1`,
-  `fretlab-companion-v1`, `fretlab-solo-v1-*` (one immutable key per saved solo version), `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
+  `fretlab-companion-v1`, `fretlab-solo-v1-*` (one immutable key per saved solo version), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
   and IndexedDB `fretlab-chordonomicon-v1`. Never rename, clear or change their shape without a
   backward-compatible migration that keeps the original recoverable.
 

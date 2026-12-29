@@ -124,7 +124,26 @@ function downloadSongbook(){
 }
 function stopSong(){pianoStop(false);if(songTimer){clearTimeout(songTimer);songTimer=null}songPlaying=false;stopSequence();const b=$('#songPlayBtn');if(b)b.textContent='Start practice';}
 function songHome(){stopSong();songSelectedId=null;songEditing=false;songQuery='';render();window.scrollTo(0,0)}
-function openSong(id){stopSong();songPianoVoicingMemory.clear();songSelectedId=id;songEditing=false;songTranspose=0;songActive=0;songVoicing=0;songInspectorVisible=false;const song=songCurrent();if(!song)return;songBpm=song.bpm;songBeat=song.beats;render();window.scrollTo(0,0)}
+// The transpose setting is kept per song in its own key, so the songbook's stored shape is unchanged
+// and tabs working on different songs cannot overwrite each other. The signature ties it to the song's
+// written key and chords: after those are edited, an old offset is not applied on top of the new ones.
+const songTransposeKey=id=>'fretlab-song-transpose-v1-'+id;
+function songSignature(song){
+ const text=song.key+'|'+songTokens(parseSongChart(song.chart)).map(t=>t.raw).join(' ');
+ let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619)}
+ return text.length+'-'+(h>>>0).toString(36);
+}
+function loadSongTranspose(song){
+ try{const v=JSON.parse(localStorage.getItem(songTransposeKey(song.id)));if(v&&Number.isInteger(v.t)&&Math.abs(v.t)<=11&&v.sig===songSignature(song))return v.t}catch{}
+ return 0;
+}
+function saveSongTranspose(song){
+ try{
+  if(songTranspose)localStorage.setItem(songTransposeKey(song.id),JSON.stringify({t:songTranspose,sig:songSignature(song)}));
+  else localStorage.removeItem(songTransposeKey(song.id));
+ }catch{toast('The song key could not be saved on this browser.')}
+}
+function openSong(id){stopSong();songPianoVoicingMemory.clear();songSelectedId=id;songEditing=false;songTranspose=0;songActive=0;songVoicing=0;songInspectorVisible=false;const song=songCurrent();if(!song)return;songBpm=song.bpm;songBeat=song.beats;songTranspose=loadSongTranspose(song);render();window.scrollTo(0,0)}
 function songFiltered(){const q=songQuery.toLowerCase().trim();return songAll().filter(s=>(songFilter==='all'||(songFilter==='mine'?userSongs.some(u=>u.id===s.id):s.level===songFilter))&&[s.title,s.artist,s.style,s.key].join(' ').toLowerCase().includes(q))}
 function songCards(){let found=songFiltered();return found.length?found.map(s=>`<button class="song-card" data-song-id="${escapeHTML(s.id)}" onclick="openSong(this.dataset.songId)"><div class="song-card-art"><span>♫</span><div class="song-mini-bars"><i></i><i></i><i></i><i></i></div></div><div class="song-card-body"><span class="song-kind">${escapeHTML(s.style||'Custom')}</span><h3>${escapeHTML(s.title)}</h3><p>${escapeHTML(s.artist||'My songbook')}</p><div class="song-card-meta"><span>Key ${escapeHTML(s.key||'—')}</span><span>${s.bpm} BPM</span><span>${escapeHTML(s.level||'Custom')}</span></div></div></button>`).join(''):'<div class="song-empty"><h3>No matching songs</h3><p>Try a different title, or add your own chord sheet.</p><button class="btn" onclick="editSong()">Add a song</button></div>'}
 function setSongQuery(v){songQuery=v;const g=$('#songResults');if(g)g.innerHTML=songCards();const c=$('#songCount');if(c)c.textContent=songFiltered().length+' '+(songFiltered().length===1?'song':'songs')}
@@ -557,7 +576,7 @@ function songDetailPage(){
  <aside class="card song-inspector" id="songChordInspector">${songInspector()}</aside></div>`;
 }
 function updateSongBpm(v){songBpm=Math.max(30,Math.min(240,Number(v)||80));$('#songBpm').value=songBpm}
-function transposeSong(delta){stopSong();songTranspose=Math.max(-11,Math.min(11,songTranspose+delta));songVoicing=0;const y=scrollY;render();window.scrollTo(0,y)}
+function transposeSong(delta){stopSong();songTranspose=Math.max(-11,Math.min(11,songTranspose+delta));songVoicing=0;const song=songCurrent();if(song)saveSongTranspose(song);const y=scrollY;render();window.scrollTo(0,y)}
 function chooseSongChord(i,fromPlayback=false){
  if(!fromPlayback)stopSong();songActive=i;songVoicing=songInstrumentMode()==='piano'?(songPianoVoicingMemory.get(songCurrentChord()?.label)||0):0;
  document.querySelectorAll('[data-song-chord]').forEach(el=>{const on=Number(el.dataset.songChord)===i;el.classList.toggle('active',on);el.setAttribute('aria-pressed',String(on))});
