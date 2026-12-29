@@ -15,3 +15,8 @@
 @media(max-width:1080px){.cp-roots{grid-template-columns:repeat(6,minmax(0,1fr))}}
 @media(max-width:760px){.cp-scroll-hint{display:block}.cp-roots{grid-template-columns:repeat(6,minmax(0,1fr))}.cp-tabs{display:grid;grid-template-columns:1fr 1fr}.cp-panel .piano-keyboard{height:200px;min-width:calc(var(--white-count) * 44px)}.mobilebar{grid-template-columns:repeat(5,minmax(0,1fr))}.mobilebar button{min-height:46px}}
 @media(orientation:landscape) and (max-height:500px) and (max-width:1100px){.cp-panel .piano-keyboard{height:170px}}
+/* One keyboard per hand on small screens: each fits the width, so nothing is scrolled out of view. */
+.cp-handboard{margin-top:10px}.cp-handboard>strong{display:block}.cp-split~.cp-scroll-hint{display:none}
+.cp-panel .cp-handboard .piano-scroll{margin-top:4px}.cp-content .cp-handboard .piano-keyboard{min-width:0;width:100%;height:140px}
+@media(min-width:761px){.cp-split{display:grid;grid-template-columns:1fr 1fr;gap:10px}}
+@media(orientation:landscape) and (max-height:500px) and (max-width:1100px){.cp-split{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cp-content .cp-handboard .piano-keyboard{height:130px}}
