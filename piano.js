@@ -16,7 +16,7 @@ function pianoDef(){
 function pianoIntervalLabel(i){
  if(pianoMode==='chord'){const c=pianoChord(),index=c.ints.findIndex(n=>n%12===pianoPC(i));return index>=0?c.labels[index]:'';}
  if(i===12)return '8';
- if(i===6&&(pianoScale==='Blues'||pianoScale==='Locrian'))return '♭5';
+ if(i===6&&(pianoScale==='Blues'||pianoScale==='Locrian'||pianoScale==='Minor 7th ♭5 arpeggio'))return '♭5';
  return degrees[pianoPC(i)];
 }
 function pianoSpelling(m){
@@ -112,7 +112,8 @@ function pianoSound(m,dur=.9,volume=.15){
  [1,2,3,4,5,6].forEach((harm,i)=>{const o=a.createOscillator(),g=a.createGain();o.type='sine';o.frequency.value=f*harm*Math.sqrt(1+.00009*harm*harm);g.gain.setValueAtTime([1,.42,.22,.12,.07,.025][i],t);g.gain.exponentialRampToValueAtTime(.001,t+dur*(1-i*.10));o.connect(g);g.connect(master);o.start(t);o.stop(t+dur+.03);playing.push(o);o.onended=()=>{o.disconnect();g.disconnect();if(i===0){pianoVoices.delete(voice);try{master.disconnect()}catch{}}}});return true;
  }catch{toast('Audio is not available in this browser.');return false}
 }
-function pianoFlash(m,duration=300){const k=document.querySelector('[data-piano-midi="'+m+'"]');if(!k)return;k.classList.add('piano-sounding');clearTimeout(pianoFlashTimers.get(m));pianoFlashTimers.set(m,setTimeout(()=>{document.querySelector('[data-piano-midi="'+m+'"]')?.classList.remove('piano-sounding');pianoFlashTimers.delete(m);},duration))}
+// A pitch can be on both hand keyboards, so every copy of the key lights up.
+function pianoFlash(m,duration=300){const keys=()=>document.querySelectorAll('[data-piano-midi="'+m+'"]'),now=keys();if(!now.length)return;now.forEach(k=>k.classList.add('piano-sounding'));clearTimeout(pianoFlashTimers.get(m));pianoFlashTimers.set(m,setTimeout(()=>{keys().forEach(k=>k.classList.remove('piano-sounding'));pianoFlashTimers.delete(m);},duration))}
 function pianoRead(m,msg=''){pianoStatus=msg||pianoFullName(m)+' · '+Math.round(440*2**((m-69)/12))+' Hz';const status=$('#pianoCurrent');if(status)status.textContent=pianoStatus;}
 function pianoPress(m){
  if(page!=='piano')return;

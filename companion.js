@@ -201,6 +201,32 @@ function cpQualityMore(pc,selected,fn){return fold('cp-quality',cpT('More chord 
 function cpQualityPicker(pc,selected,fn){return '<div class="cp-label">'+cpT('Chord type','Loại hợp âm')+'</div>'+cpQualityRow(pc,selected,fn)+cpQualityMore(pc,selected,fn);}
 function cpSelect(key,label,change,options){return '<label class="cp-field"><span>'+label+'</span><select data-cp="'+key+'" onchange="'+change+'">'+options+'</select></label>';}
 const cpRootSelect=()=>cpSelect('root',cpT('Root note','Nốt gốc'),'cpSetRoot(Number(this.value))',opts(songNames.map((n,i)=>[i,n]),cpRoot));
+// Two hands often do not fit on one keyboard without scrolling; then each hand gets its own short one.
+const cpViewWidth=()=>document.querySelector('#view')?.clientWidth||window.innerWidth-360;
+// The width the single keyboard needs, using the minimum white-key sizes set in the style sheets.
+function cpFits(marks){
+ const all=[...marks.keys()],lo=Math.floor(Math.min(...all)/12)*12,hi=Math.max(lo+23,Math.ceil((Math.max(...all)+1)/12)*12-1);
+ let whites=0;for(let m=lo;m<=hi;m++)if(!pianoBlack.has(m%12))whites++;
+ const narrow=window.matchMedia?window.matchMedia('(max-width:760px), (orientation:landscape) and (max-height:500px) and (max-width:1100px)').matches:window.innerWidth<=760;
+ return whites*(narrow?44:36)<=cpViewWidth()-48;
+}
+// At least eight white keys covering lo..hi, extended away from the other hand (down for left, up for right).
+function cpHandRange(notes,down){
+ let lo=Math.min(...notes),hi=Math.max(...notes);
+ if(pianoBlack.has(lo%12))lo--;if(pianoBlack.has(hi%12))hi++;
+ const whites=()=>{let n=0;for(let m=lo;m<=hi;m++)if(!pianoBlack.has(m%12))n++;return n;};
+ while(whites()<8){if(down)do lo--;while(pianoBlack.has(lo%12));else do hi++;while(pianoBlack.has(hi%12));}
+ return [lo,hi];
+}
+function cpHandBoards(marks,press){
+ const hand=lh=>new Map([...marks].filter(([,k])=>/(^| )cp-lh( |$)/.test(k.cls)===lh)),left=hand(true),right=hand(false);
+ if(!left.size||!right.size||cpFits(marks))return cpKeyboard(marks,press);
+ return '<div class="cp-split">'+[[left,true,cpT('Left hand','Tay trái')],[right,false,cpT('Right hand','Tay phải')]].map(([m,down,name])=>
+  '<div class="cp-handboard" role="group" aria-label="'+name+'"><strong class="small">'+name+'</strong>'+cpKeyboard(m,press,...cpHandRange([...m.keys()],down))+'</div>').join('')+'</div>';
+}
+// Redraw after a rotation or window resize changes the width, not when only the height changes.
+let cpDrawnWidth=0;
+window.addEventListener?.('resize',()=>{if(page==='companion'&&cpViewWidth()!==cpDrawnWidth)cpRender()});
 // marks: midi -> {cls, top, name, sub}
 function cpKeyboard(marks,press,lo,hi){
  const all=[...marks.keys()];
@@ -235,7 +261,7 @@ function cpVoicingView(){
  const {c,list,voicing,hands}=cpCurrentVoicing(),type=cpVoicingTypes[cpType],notes=voicing.notes;
  return '<section class="card cp-panel"><div class="cp-pick">'+cpRootSelect()+cpQualityRow(cpRoot,cpQuality,'cpSetQuality')+'</div>'+
  '<h2>'+escapeHTML(c.label)+' · '+escapeHTML(cpQName(c.q))+'</h2>'+
- cpOmitted(c,notes)+cpKeyboard(cpMarks(c,hands),'cpKey')+cpListen(notes)+cpLegend()+cpHandList(c,hands)+cpQualityMore(cpRoot,cpQuality,'cpSetQuality')+
+ cpOmitted(c,notes)+cpHandBoards(cpMarks(c,hands),'cpKey')+cpListen(notes)+cpLegend()+cpHandList(c,hands)+cpQualityMore(cpRoot,cpQuality,'cpSetQuality')+
  fold('cp-why',cpT('Why these notes?','Vì sao là các nốt này?'),'<p>'+cpT(type[2],type[3])+' '+cpT('Formula: ','Công thức: ')+c.labels.join(' – ')+cpT(' (numbers count scale steps above the root).',' (số là bậc tính từ nốt gốc).')+
  (c.q==='11'?' '+cpT('The 3rd is left out because it clashes with the 11th.','Bỏ quãng 3 vì nó chỏi với quãng 11.'):/13/.test(c.q)?' '+cpT('The 11th is usually left out of 13th chords.','Hợp âm 13 thường bỏ quãng 11.'):'')+'</p>')+
  fold('cp-voicing',cpT('Advanced options','Tùy chọn nâng cao'),'<div class="cp-label">'+cpT('Voicing (how the notes are arranged)','Thế bấm (cách sắp xếp nốt)')+'</div><div class="cp-row">'+Object.entries(cpVoicingTypes).map(([k,v])=>cpBtn(cpT(v[0],v[1]),"cpSetType('"+k+"')",cpType===k,cpInversions(c,k).length?'':'disabled')).join('')+'</div>'+
@@ -262,7 +288,7 @@ function cpLeadView(){
  const list=names=>names.length?names.join(', '):'—';
  h+='<section class="card section cp-panel"><h2>'+(cpStep+1)+'. '+escapeHTML(c.label)+'</h2><p>'+(cpStep?cpT('Moving from ','Chuyển từ ')+escapeHTML(pc.label)+cpT(': shared notes stay on the same keys and the others move a short way.',': các nốt chung giữ nguyên phím, các nốt còn lại di chuyển quãng ngắn.'):cpT('Starting shape. Select the next chord to see how each note moves.','Thế bắt đầu. Chọn hợp âm tiếp theo để xem từng nốt di chuyển.'))+' '+cpT('The left hand plays the root.','Tay trái chơi nốt gốc.')+'</p>'+(cpHasStyle(c,cpStyle)?'':'<p class="cp-fallback">'+escapeHTML(c.label)+cpT(' cannot form this shape, so the full chord is shown instead.',' không tạo được thế này nên hiển thị đủ nốt.')+'</p>')+cpOmitted(c,[36+c.pc,...notes])+
  
- cpKeyboard(marks,'cpKey')+cpListen([bass,...notes])+'<div class="cp-row">'+cpAct(cpT('Play whole sequence','Phát cả vòng'),'cpPlaySeq()','secondary')+'</div>'+
+ cpHandBoards(marks,'cpKey')+cpListen([bass,...notes])+'<div class="cp-row">'+cpAct(cpT('Play whole sequence','Phát cả vòng'),'cpPlaySeq()','secondary')+'</div>'+
  (diff?'<ul class="cp-changes"><li class="cp-kept"><b>'+cpT('Retained','Giữ nguyên')+':</b> '+escapeHTML(list(diff.kept.map(m=>cpNote(c,m))))+'</li><li class="cp-moved"><b>'+cpT('Moving','Di chuyển')+':</b> '+escapeHTML(list(diff.moved.map(([a,b])=>cpNote(pc,a)+' → '+cpNote(c,b)+' ('+(b>a?'+':'−')+Math.abs(b-a)+')')))+'</li><li class="cp-released"><b>'+cpT('Released','Nhả ra')+':</b> '+escapeHTML(list(diff.released.map(m=>cpNote(pc,m))))+'</li><li class="cp-new"><b>'+cpT('New','Nốt mới')+':</b> '+escapeHTML(list(diff.added.map(m=>cpNote(c,m))))+'</li></ul>'+cpFingerAdvice(c,prev,notes,diff.kept)+'<p class="small">'+cpT('Numbers in brackets are semitones (one key = one semitone).','Số trong ngoặc là nửa cung (một phím = một nửa cung).')+'</p>':'')+
  cpHandList(c,{lh:[bass],rh:notes});
  const after=cpStep<path.length-1?path[cpStep+1]:null;
@@ -278,7 +304,7 @@ function cpHandsView(){
  const styles=Object.entries(cpHandStyles).map(([k,v])=>'<option value="'+k+'"'+(cpHand===k?' selected':'')+(cpTwoHands(c,k,cpHandOct)?'':' disabled')+'>'+cpT(v[0],v[1])+(k==='basic'?cpT(' (easiest)',' (dễ nhất)'):'')+'</option>').join('');
  return '<section class="card cp-panel"><div class="cp-pick cp-pick-two">'+cpRootSelect()+cpSelect('hand',cpT('Two-hand style','Kiểu hai tay'),'cpSetHand(this.value)',styles)+cpQualityRow(cpRoot,cpQuality,'cpSetQuality')+'</div>'+
  '<h2>'+escapeHTML(c.label)+' · '+cpT(...cpHandStyles[cpHand])+'</h2>'+
- cpOmitted(c,[...hands.lh,...hands.rh])+cpKeyboard(cpMarks(c,hands,cpFingers),'cpKey')+cpListen([...hands.lh,...hands.rh])+cpLegend()+cpHandList(c,hands,cpFingers)+
+ cpOmitted(c,[...hands.lh,...hands.rh])+cpHandBoards(cpMarks(c,hands,cpFingers),'cpKey')+cpListen([...hands.lh,...hands.rh])+cpLegend()+cpHandList(c,hands,cpFingers)+
  '<p class="cp-level cp-level-'+level+'">'+cpT('Difficulty: ','Độ khó: ')+[cpT('Easy','Dễ'),cpT('Medium','Vừa'),cpT('Harder','Khó hơn')][level]+'</p>'+
  (easier?'<div class="cp-row">'+cpAct(cpT('Try the easier Basic shape','Thử thế Cơ bản dễ hơn'),"cpSetHand('basic')",'ghost')+'</div>':'')+
  cpQualityMore(cpRoot,cpQuality,'cpSetQuality')+
@@ -315,7 +341,7 @@ function cpPage(){
 function cpRender(){
  if(page!=='companion')return;
  const view=$('#view'),key=document.activeElement?.dataset?.cp,scroll=$('.cp-content .piano-scroll')?.scrollLeft,open=$('[data-cp-details]')?.open;
- view.innerHTML=cpPage();
+ view.innerHTML=cpPage();cpDrawnWidth=cpViewWidth();
  const details=$('[data-cp-details]');if(details&&open!==undefined)details.open=open;
  const board=$('.cp-content .piano-scroll');if(board){if(scroll!==undefined&&cpTab==='finder')board.scrollLeft=scroll;else{const first=board.querySelector('.piano-shape-key');if(first&&board.scrollWidth>board.clientWidth)board.scrollLeft=Math.max(0,Math.min(...[...board.querySelectorAll('.piano-shape-key')].map(k=>k.offsetLeft))-20);}}
  if(key){const same=view.querySelector('[data-cp="'+CSS.escape(key)+'"]');(same&&!same.disabled?same:view.querySelector('.cp-slot.selected .cp-opt')||view.querySelector('[data-cp="cpUndo()"]:not(:disabled)')||view.querySelector('.cp-tabs .selected'))?.focus({preventScroll:true});}

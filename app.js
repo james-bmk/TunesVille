@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s), app=$('#app');
 const notes=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 const tuning={guitar:[40,45,50,55,59,64],bass:[28,33,38,43]};
 const names={guitar:['E','A','D','G','B','e'],bass:['E','A','D','G']};
-const scales={'All notes':[0,1,2,3,4,5,6,7,8,9,10,11],'Major':[0,2,4,5,7,9,11],'Natural minor':[0,2,3,5,7,8,10],'Minor pentatonic':[0,3,5,7,10],'Major pentatonic':[0,2,4,7,9],'Blues':[0,3,5,6,7,10],'Dorian':[0,2,3,5,7,9,10],'Phrygian':[0,1,3,5,7,8,10],'Lydian':[0,2,4,6,7,9,11],'Locrian':[0,1,3,5,6,8,10],'Mixolydian':[0,2,4,5,7,9,10],'Major arpeggio':[0,4,7],'Minor arpeggio':[0,3,7]};
+const scales={'All notes':[0,1,2,3,4,5,6,7,8,9,10,11],'Major':[0,2,4,5,7,9,11],'Natural minor':[0,2,3,5,7,8,10],'Minor pentatonic':[0,3,5,7,10],'Major pentatonic':[0,2,4,7,9],'Blues':[0,3,5,6,7,10],'Dorian':[0,2,3,5,7,9,10],'Phrygian':[0,1,3,5,7,8,10],'Lydian':[0,2,4,6,7,9,11],'Locrian':[0,1,3,5,6,8,10],'Mixolydian':[0,2,4,5,7,9,10],'Major arpeggio':[0,4,7],'Minor arpeggio':[0,3,7],'Major 7th arpeggio':[0,4,7,11],'Dominant 7th arpeggio':[0,4,7,10],'Minor 7th arpeggio':[0,3,7,10],'Minor 7th ♭5 arpeggio':[0,3,6,10]};
 const degrees=['1','♭2','2','♭3','3','4','♯4','5','♭6','6','♭7','7'];
 const defaultData={instrument:'guitar',done:{guitar:[],bass:[]},checks:{},sessions:[],ear:{correct:0,total:0},goal:15};
 function sanitizeProgress(v){
@@ -25,7 +25,7 @@ let inst=data.instrument, page='today', lessonIndex=0, toastTimeout, root=9, sca
 const navs=[['today','home','Home'],['basshub','bass','Bass'],['pianohub','piano','Piano'],['guitarhub','guitar','Guitar'],['fretboard','neck','Fretboard'],['piano','piano','Keyboard'],['companion','hands','Piano Companion'],['songs','songs','Songs'],['builder','loop','Progressions'],['bassfill','fill','Bass Fill Builder'],['theory','theory','Theory'],['ear','ear','Ear training'],['gchords','guitar','Chord Companion'],['caged','neck','CAGED'],['solo','loop','Solo Builder']];
 // Three instrument workspaces share the same modules; choosing one presets every module's instrument.
 const workspaces={bass:{label:'Bass',hub:'basshub',tools:['fretboard','bassfill','songs','builder','theory','ear']},piano:{label:'Piano',hub:'pianohub',tools:['piano','companion','songs','builder','theory','ear']},guitar:{label:'Guitar',hub:'guitarhub',tools:['fretboard','gchords','caged','solo','songs','builder','theory','ear']}};
-const toolText={gchords:'Chord shapes, fingerings and smooth changes.',caged:'Find one chord in five places on the neck.',solo:'Build and practise original solo phrases.',fretboard:'Find notes and follow one scale shape at a time.',piano:'See which keys make a scale or chord.',companion:'Play chords, change between them and use both hands.',songs:'Open a chord sheet and see how to play each chord.',builder:'Choose chords, listen to the loop and save it.',bassfill:'Learn short bass runs that lead into the next chord.',theory:'Find out which notes and chords work together.',ear:'Listen, answer and train your ear.'};
+const toolText={gchords:'Chord shapes, fingerings and smooth changes.',caged:'Find one chord in five places on the neck.',solo:'Build and practise original solo phrases.',fretboard:'Find notes and follow one scale shape at a time.',piano:'See which keys make a scale or chord.',companion:'Play chords, change between them and use both hands.',songs:'Open a chord sheet and see how to play each chord.',builder:'Choose chords, listen to the loop and save it.',bassfill:'Practise bass lines and fills that lead into the next chord.',theory:'Find out which notes and chords work together.',ear:'Listen, answer and train your ear.'};
 const icons={home:'<path d="M4 11l8-7 8 7M6 10v10h12V10"/>',bass:'<path d="M9 17V5l9-2v11M9 9l9-2"/><ellipse cx="6.5" cy="17.5" rx="2.5" ry="2"/><ellipse cx="15.5" cy="14.5" rx="2.5" ry="2"/>',piano:'<path d="M3 5h18v14H3zM9 13v6M15 13v6M7 5v8h4V5M13 5v8h4V5"/>',guitar:'<path d="M20 4l-7 7M17 3l4 4M13 9.500c-1.500-1.500-4-1-4.500 1-.400 1.500-1.500 1.500-3 2-2.500 1-3 4-1 6s5 2 6.500-.500c.800-1.500.500-2.500 2-3s2.500-3 0-5.500z"/><circle cx="8.500" cy="15.500" r="1.500"/>',neck:'<path d="M3 6h18M3 10h18M3 14h18M3 18h18M8 6v12M16 6v12"/>',hands:'<path d="M3 5h18v14H3zM8 5v14M13 5v14M18 5v14"/><circle cx="10.500" cy="15" r="1"/><circle cx="15.500" cy="15" r="1"/>',songs:'<path d="M4 5h11M4 10h11M4 15h7M19 5v11"/><circle cx="17" cy="17" r="2"/>',loop:'<path d="M5 12V9a3 3 0 0 1 3-3h11M16 3l3 3-3 3M19 12v3a3 3 0 0 1-3 3H5M8 21l-3-3 3-3"/>',fill:'<path d="M4 19h4v-4h4v-4h4V7h4M17 4l3 3-3 3"/>',theory:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',ear:'<path d="M7 10a5 5 0 0 1 10 0c0 3-3 3.500-3 6a3 3 0 0 1-5 2M10 10a2 2 0 0 1 4 0"/>',chevron:'<path d="M9 5l7 7-7 7"/>'};
 const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${icons[n]||''}</svg>`;
 const logoMark='<span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 6v8a7 7 0 0 0 14 0V6M16 21v6"/><circle cx="16" cy="11" r="2.5"/></svg></span>';
@@ -114,13 +114,17 @@ const shapeInfo={
  'Mixolydian':{route:[0,0,1,1,1,2,2,2],caption:'Major scale with a flat 7th',desc:'A bright, bluesy dominant sound. Lower the major scale’s seventh by one fret.',feature:10},
  'Locrian':{route:[0,0,0,1,1,1,2,2],caption:'Minor scale with a flat 2nd and 5th',desc:'An unstable, tense mode. Its flat fifth changes the quality of the tonic chord.',feature:6},
  'Major arpeggio':{route:[0,1,1,2],caption:'Major triad',desc:'Root, major third and fifth. Hear and outline a major chord one note at a time.'},
- 'Minor arpeggio':{route:[0,0,1,2],caption:'Minor triad',desc:'Root, minor third and fifth. Hear and outline a minor chord one note at a time.'}
+ 'Minor arpeggio':{route:[0,0,1,2],caption:'Minor triad',desc:'Root, minor third and fifth. Hear and outline a minor chord one note at a time.'},
+ 'Major 7th arpeggio':{route:[0,1,1,2,2],caption:'Major seventh chord (maj7)',desc:'Root, major third, fifth and major seventh. The seventh sits one fret below the octave.'},
+ 'Dominant 7th arpeggio':{route:[0,1,1,2,2],caption:'Dominant seventh chord (7)',desc:'Root, major third, fifth and flat seventh. It often leads to the chord a fifth below.'},
+ 'Minor 7th arpeggio':{route:[0,0,1,2,2],caption:'Minor seventh chord (m7)',desc:'Root, minor third, fifth and flat seventh. A smooth, relaxed minor sound.'},
+ 'Minor 7th ♭5 arpeggio':{route:[0,0,1,2,2],caption:'Half-diminished chord (m7♭5)',desc:'Root, minor third, flat fifth and flat seventh. A tense sound, common before a dominant chord in minor keys.'}
 };
 let fretView='full',shapeString=0,shapeVariant='compact',shapeStart=null,shapeBpm=60,guidedStep=-1,guideComplete=false,shapeDirection='up';
 display='both';
 function scaleDegree(interval){
  if(interval===12)return '8';
- if(interval===6&&(scale==='Blues'||scale==='Locrian'))return '♭5';
+ if(interval===6&&(scale==='Blues'||scale==='Locrian'||scale==='Minor 7th ♭5 arpeggio'))return '♭5';
  return degrees[interval];
 }
 function spelledNote(interval){

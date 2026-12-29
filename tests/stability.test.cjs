@@ -1023,3 +1023,67 @@ test('Review 7: tapping the neck lets the chosen note ring, stopping playback on
  assert.equal(run('log.join()'),'stop old,play 67');assert.equal(run('noteVoices.size'),1);assert.equal(run('sbPlaying'),false);assert.equal(queued(),0);
  assert.equal(run('sbBars[0][0].s+" "+sbBars[0][0].f'),'4 8');run('sbUndo()');assert.equal(run('JSON.stringify(sbBars)'),before);
 });
+
+// Phase 0: per-song transpose, two-hand keyboards on small screens, seventh arpeggios, honest bass descriptions.
+test('Transpose is remembered per song in its own key and leaves the songbook as it was',()=>{
+ const book=JSON.stringify([{id:'mine',title:'Mine',key:'C',bpm:80,beats:4,chart:'| C | G |'}]);
+ const {run,storage,ctx}=boot({'fretlab-songbook-v1':book});ctx.scrollY=0;run('render=()=>{}');
+ run("openSong('mine')");assert.equal(run('songTranspose'),0);assert.ok(![...storage.keys()].some(k=>k.startsWith('fretlab-song-transpose')),'opening never writes');
+ run('transposeSong(1);transposeSong(1)');run("openSong('jazz')");assert.equal(run('songTranspose'),0);run('transposeSong(-3)');
+ run("openSong('mine')");assert.equal(run('songTranspose'),2);
+ assert.equal(storage.get('fretlab-songbook-v1'),book);
+ const re=boot(Object.fromEntries(storage));re.ctx.scrollY=0;re.run("render=()=>{};openSong('jazz')");assert.equal(re.run('songTranspose'),-3);
+ re.run('transposeSong(1);transposeSong(1);transposeSong(1)');assert.equal(re.storage.has('fretlab-song-transpose-v1-jazz'),false);
+});
+test('A saved transpose is ignored after the chords or key change, and damaged values are harmless',()=>{
+ const {run,storage,ctx}=boot({'fretlab-songbook-v1':JSON.stringify([{id:'mine',title:'Mine',key:'C',chart:'| C | G |'}])});ctx.scrollY=0;
+ run("render=()=>{};openSong('mine');transposeSong(2)");
+ run("userSongs[0].title='New name';openSong('mine')");assert.equal(run('songTranspose'),2);
+ run("userSongs[0].chart='| D | A |';openSong('mine')");assert.equal(run('songTranspose'),0);
+ run("userSongs[0].chart='| C | G |';userSongs[0].key='D';openSong('mine')");assert.equal(run('songTranspose'),0);
+ for(const bad of ['{','null','7','{"t":99}','{"t":"2"}']){storage.set('fretlab-song-transpose-v1-jazz',bad);run("openSong('jazz')");assert.equal(run('songTranspose'),0,bad);}
+});
+test('Seventh arpeggios are spelled by chord degree and fit the fretboard from every root, string and start',()=>{
+ const {run}=boot();
+ const count=run(`(()=>{const types={'Major 7th arpeggio':[0,4,7,11],'Dominant 7th arpeggio':[0,4,7,10],'Minor 7th arpeggio':[0,3,7,10],'Minor 7th ♭5 arpeggio':[0,3,6,10]};let n=0;
+  for(const i of ['bass','guitar'])for(const [name,ints] of Object.entries(types))for(let r=0;r<12;r++)for(let s=0;s<tuning[i].length;s++){inst=i;scale=name;root=r;shapeString=s;shapeVariant='compact';
+   for(const f of rootFretChoices(tuning[i],s)){shapeStart=f;const sh=getShape(),first=tuning[i][sh.seq[0].s]+sh.seq[0].f;
+    const want=sh.direction===1?[...ints,12]:[0,...ints.slice(1).reverse().map(x=>x-12),-12];
+    const got=sh.seq.map(p=>tuning[i][p.s]+p.f-first);if(got.join()!==want.join())throw Error(i+name+r+s+f+' '+got);
+    for(const p of sh.seq){if(p.f<0||p.f>20)throw Error('fret');
+     const step={0:0,3:2,4:2,6:4,7:4,10:6,11:6,12:0}[p.interval],letters='CDEFGAB';
+     if(p.n[0]!==letters[(letters.indexOf(rootNames[r][0])+step)%7])throw Error(i+name+rootNames[r]+' spelled '+p.n);}
+    n++;}}
+  return n})()`);
+ assert.equal(count,4*21*(4+6)); // 21 of the 24 root and octave starts are at or below fret 20
+ run("inst='bass';root=11;scale='Minor 7th ♭5 arpeggio';shapeString=0;shapeStart=null");
+ assert.equal(run('getShape().intervals.slice(0,-1).map(spelledNote).join()'),'B,D,F,A');
+ assert.equal(run('getShape().intervals.map(scaleDegree).join()'),'1,♭3,♭5,♭7,8');
+ run("root=3;scale='Minor 7th ♭5 arpeggio'");assert.equal(run('getShape().intervals.slice(0,-1).map(spelledNote).join()'),'E♭,G♭,B♭♭,D♭');
+});
+test('Small screens give each piano hand its own keyboard containing all of its notes',()=>{
+ const {run,ctx}=boot();
+ const result=run(`(()=>{let shown=0,widest=0;const check=(c,hands)=>{const marks=cpMarks(c,hands),html=cpHandBoards(marks,'cpKey');
+   if(!hands.lh.length||!hands.rh.length){if(html.includes('cp-split'))throw Error('one hand split');return;}
+   const boards=html.split('class="cp-handboard"').slice(1);if(boards.length!==2)throw Error('boards');
+   [hands.lh,hands.rh].forEach((notes,i)=>{for(const m of notes)if(!boards[i].includes('data-piano-midi="'+m+'"'))throw Error(c.label+' misses '+m);widest=Math.max(widest,Number(boards[i].match(/--white-count:(\\d+)/)[1]));});shown++;};
+  for(let pc=0;pc<12;pc++)for(const q of Object.keys(cpQualities)){const c=cpChord(pc,q);
+   for(const style of Object.keys(cpHandStyles))for(const oct of [3,4]){const h=cpTwoHands(c,style,oct);if(h)check(c,h);}
+   for(const type of Object.keys(cpVoicingTypes))for(const v of cpInversions(c,type))check(c,v.hands||cpSplit(v.notes));}
+  return [shown,widest]})()`);
+ assert.ok(result[0]>5000,result[0]+' shapes');assert.ok(result[1]<=15,result[1]+' white keys on one hand keyboard');
+ run("cpTab='hands'");assert.match(run('cpPage()'),/cp-split/);
+ run("uiLang='vi'");assert.match(run('cpPage()'),/aria-label="Tay trái"/);
+ // Tablet widths still cannot show three or four octaves at once; a wide desktop can.
+ ctx.window.innerWidth=768;assert.match(run('cpPage()'),/cp-split/);
+ ctx.window.innerWidth=1920;assert.doesNotMatch(run('cpPage()'),/cp-split/);
+});
+test('Bass descriptions say what the examples really are, in both languages',()=>{
+ const {run}=boot();
+ assert.match(run('bfgPage()'),/one-bar bass line[^<]*not a groove or a short fill[^<]*not the rhythm/);
+ assert.match(run('bfgPage()'),/often on beats 3–4/);assert.match(run('bfgPage()'),/Playing tip \(not in the audio\)/);
+ run("bfg.view='classic';bf.late=false");assert.match(run('bfPage()'),/whole bar from beat 1/);
+ run('bf.late=true');assert.match(run('bfPage()'),/Short fill:/);
+ run("uiLang='vi'");assert.match(run('bfPage()'),/Fill ngắn:/);
+ run("bfg.view='guide'");assert.match(run('bfgPage()'),/không phải groove/);
+});

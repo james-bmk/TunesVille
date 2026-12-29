@@ -49,7 +49,7 @@ See which keys make a scale or chord.|Xem phím nào tạo nên âm giai hoặc 
 Play chords, change between them and use both hands.|Chơi hợp âm, chuyển hợp âm và dùng cả hai tay.
 Open a chord sheet and see how to play each chord.|Mở bảng hợp âm và xem cách chơi từng hợp âm.
 Choose chords, listen to the loop and save it.|Chọn hợp âm, nghe vòng lặp và lưu lại.
-Learn short bass runs that lead into the next chord.|Học các câu bass ngắn dẫn sang hợp âm kế tiếp.
+Practise bass lines and fills that lead into the next chord.|Luyện đường bass và câu fill dẫn sang hợp âm kế tiếp.
 Find out which notes and chords work together.|Tìm hiểu nốt và hợp âm nào hợp nhau.
 Listen, answer and train your ear.|Nghe, trả lời và rèn tai.
 Pick a key and a scale, then play the numbered notes.|Chọn tông và âm giai, rồi chơi các nốt được đánh số.
@@ -172,6 +172,20 @@ Major scale with a flat 7th|Âm giai trưởng có bậc 7 giáng
 Minor scale with a flat 2nd and 5th|Âm giai thứ có bậc 2 và 5 giáng
 Major triad|Hợp âm ba trưởng
 Minor triad|Hợp âm ba thứ
+Major 7th arpeggio|Rải hợp âm bảy trưởng (maj7)
+Dominant 7th arpeggio|Rải hợp âm bảy át (7)
+Minor 7th arpeggio|Rải hợp âm bảy thứ (m7)
+Minor 7th ♭5 arpeggio|Rải hợp âm bảy nửa giảm (m7♭5)
+Major seventh chord (maj7)|Hợp âm bảy trưởng (maj7)
+Dominant seventh chord (7)|Hợp âm bảy át (7)
+Minor seventh chord (m7)|Hợp âm bảy thứ (m7)
+Half-diminished chord (m7♭5)|Hợp âm bảy nửa giảm (m7♭5)
+Root, major third, fifth and major seventh. The seventh sits one fret below the octave.|Nốt gốc, quãng 3 trưởng, quãng 5 và quãng 7 trưởng. Quãng 7 nằm dưới quãng tám một ngăn.
+Root, major third, fifth and major seventh. The seventh sits one semitone below the octave.|Nốt gốc, quãng 3 trưởng, quãng 5 và quãng 7 trưởng. Quãng 7 nằm dưới quãng tám nửa cung.
+Root, major third, fifth and flat seventh. It often leads to the chord a fifth below.|Nốt gốc, quãng 3 trưởng, quãng 5 và bậc 7 giáng. Thường dẫn về hợp âm thấp hơn một quãng 5.
+Root, minor third, fifth and flat seventh. A smooth, relaxed minor sound.|Nốt gốc, quãng 3 thứ, quãng 5 và bậc 7 giáng. Màu thứ mềm và thư thái.
+Root, minor third, flat fifth and flat seventh. A tense sound, common before a dominant chord in minor keys.|Nốt gốc, quãng 3 thứ, bậc 5 giáng và bậc 7 giáng. Màu căng, hay đứng trước hợp âm át trong tông thứ.
+The song key could not be saved on this browser.|Không thể lưu tông bài hát trên trình duyệt này.
 Every semitone. Useful for learning the neck and warming up.|Tất cả các nốt cách nhau nửa cung. Hữu ích để làm quen cần đàn và khởi động.
 Every semitone. Useful for learning the keyboard and warming up.|Tất cả các nốt cách nhau nửa cung. Hữu ích để làm quen bàn phím và khởi động.
 The familiar major scale. Its major third and natural seventh create a bright, resolved sound.|Âm giai trưởng quen thuộc. Bậc 3 trưởng và bậc 7 tự nhiên tạo âm thanh sáng, ổn định.
@@ -491,7 +505,7 @@ function viTranslate(s){
  [/^The correct answer is (.+)\.$/,(_,x)=>'Đáp án đúng: '+(viDict.get(x)||x)+'.'],
  [/^Start with (.+) on the downbeat\. Follow the numbered chord tones to practise an arpeggio\.$/,'Bắt đầu bằng $1 ở phách mạnh. Chơi các nốt theo thứ tự để rải hợp âm.'],
  [/^Slash chord: use (.+) as the lowest note\. The chord root is (.+)\.$/,'Hợp âm slash: dùng $1 làm nốt trầm nhất. Nốt gốc là $2.'],
- [/^([A-G][#♯b♭]?) (Major|Natural minor|Minor pentatonic|Major pentatonic|Major arpeggio|Minor arpeggio|chromatic)$/,(m,n,k)=>n+' '+(viDict.get(k)||'nửa cung')],
+ [/^([A-G][#♯b♭]?) (Major|Natural minor|Minor pentatonic|Major pentatonic|Major arpeggio|Minor arpeggio|Major 7th arpeggio|Dominant 7th arpeggio|Minor 7th arpeggio|Minor 7th ♭5 arpeggio|chromatic)$/,(m,n,k)=>n+' '+(viDict.get(k)||'nửa cung')],
  [/^Searching local CSV… (\d+)% · (.+) rows checked$/,'Đang tìm CSV… $1% · đã kiểm tra $2 dòng'],
  [/^(\d+) chords? recognized$/,'Đã nhận diện $1 hợp âm'],
  [/^Source: (.+)$/,'Nguồn: $1'],
