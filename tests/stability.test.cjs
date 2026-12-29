@@ -1175,3 +1175,64 @@ test('Songs and Progressions open the bass play-along with their settings',()=>{
  assert.equal(run('JSON.stringify([bsSong.id,bsSong.bpm,bsSong.chords.map(c=>c.label)])'),'["song:a",70,["A","E"]]');
  assert.match(run('builderPage()'),/bsFromBuilder\(\)/);run('bsFromBuilder();bsBuild();0');assert.equal(run('bsSong.id'),'builder');
 });
+const bsClock=(run,ctx)=>{const sounds=[],timers=new Set();let now=10,id=0;
+ ctx.setTimeout=()=>{timers.add(++id);return id};ctx.clearTimeout=t=>timers.delete(t);
+ ctx.audio=()=>({get currentTime(){return now}});ctx.bfSound=(midi,d,when)=>sounds.push({midi,when:when??now});ctx.clickSound=(accent,when)=>{sounds.push({accent,when});return ()=>{}};
+ return {sounds,timers,advance(seconds){for(const end=now+seconds;now<end;){now+=.025;timers.clear();run('bsPump()');}},get now(){return now}};
+};
+test('Bass shared bars keep their full length in every meter or are refused',()=>{
+ const {run}=bsBoot();
+ for(const meter of [2,3,4,5,6,7,8])for(let count=1;count<=meter*2+2;count++){
+  bsType(run,'| '+Array.from({length:count},(_,i)=>'CDEFGAB'[i%7]).join(' ')+' |',{meter,groove:'shuffle',fill:true});
+  const label=count+' chords in '+meter;
+  if(count>meter*2){assert.equal(run('bsSong.chords.length'),0,label);assert.match(run('bsSong.problem'),/half a beat/,label);continue;}
+  const beats=JSON.parse(run('JSON.stringify(bsSong.chords.map(c=>c.beats))'));
+  assert.equal(beats.reduce((a,b)=>a+b,0),meter,label);assert.ok(beats.every(b=>b>=.5&&b*2%1===0),label);
+  assert.equal(run('bsLine.total'),meter*12,label);
+ }
+ run("uiLang='vi'");bsType(run,'| C D E F G A B C D |');assert.match(run('bsPage()'),/nửa phách/);
+});
+test('Bass selections that start between beats stay on the song beat grid',()=>{
+ const {run,ctx}=bsBoot(),clock=bsClock(run,ctx);
+ bsType(run,'| C D E F G | A | B |',{countIn:false,click:true,loop:true,groove:'root5'});
+ run('bsS.from=4;bsS.to=5;bsSong.bpm=120;bsLine=bsPlan(bsSong,bsOptions());page="bassplay"');
+ assert.equal(run('bsSong.chords[4].start'),42,'G starts on the "and" of beat 4');assert.equal(run('bsLine.total%12'),0,'whole beats per loop');
+ run('bsStart()');const origin=10.08;clock.advance(12);
+ const tick=s=>Math.round((s.when-origin)/(.5/12)),loop=run('bsLine.total');
+ const clicks=clock.sounds.filter(s=>'accent' in s),notes=clock.sounds.filter(s=>'midi' in s);
+ assert.ok(tick(clicks.at(-1))>loop*2,'several passes');
+ assert.ok(clicks.every(c=>tick(c)%12===0),'a click on every beat');
+ // The range begins at song tick 36, so the next bar line (48) is 12 ticks in, on every pass.
+ assert.ok(clicks.every(c=>c.accent===(tick(c)%loop===12)),'accent on the bar line only');
+ assert.equal(tick(notes[0]),6);assert.equal(tick(notes[1]),12,'the next chord lands on the accented beat');
+ assert.match(run('bsBeats(bsLine.segments[0])'),/<span class="bs-count">4 &amp;<\/span>/);
+ assert.match(run('bsBeats(bsLine.segments[1])'),/<span class="bs-count">1<\/span>/);
+ // The count-in counts up to the same place in the bar: 4 1 2 3 before beat 4.
+ run('bsStop();bsPrefs.countIn=true');clock.sounds.length=0;run('bsStart()');clock.advance(2);
+ assert.equal(JSON.stringify(clock.sounds.slice(0,4).map(s=>s.accent)),'[false,true,false,false]');
+ // Starting from a chord between beats does not replay the chord before it.
+ run('bsStop();bsPrefs.countIn=false;bsS.from=0;bsS.to=null;bsBuild();bsSong.bpm=120');clock.sounds.length=0;const at=clock.now+.08;run('bsStart(42)');clock.advance(1);
+ assert.equal(Math.round((clock.sounds.find(s=>'midi' in s).when-at)*1000),250);assert.equal(clock.sounds.find(s=>'midi' in s).midi%12,7);
+ run('bsStop();bsPrefs.countIn=true;bsStart(42);bsPause()');assert.equal(run('bsAt'),42,'pausing in the count-in keeps the chosen chord');
+});
+test('Bass grooves and fills after a split bar follow the beat grid in every meter',()=>{
+ const {run}=bsBoot();
+ const bad=run(`(()=>{for(const meter of bsMeters)for(const groove of Object.keys(bsGrooves))for(let count=meter+1;count<=meter*2;count++){
+   bsPrefs=bsCleanPrefs({source:'manual',chart:'| '+Array.from({length:count},()=>'C').join(' ')+' | F |',meter,groove,fill:true,fillBeats:4});bsS={id:'manual',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0};const line=bsBuild();
+   for(const seg of line.segments){const own=line.events.slice(seg.first,seg.first+seg.count),grid=bsSlots(line.groove).map(x=>x[0]);
+    if(own[0].at!==seg.start)return 'downbeat';
+    for(const [i,e] of own.entries()){if(i&&!grid.includes(e.at%12))return 'off grid '+[meter,groove,count,e.at];if(e.len<=0||e.at+e.len>seg.start+seg.ticks||(own[i+1]&&e.at+e.len>own[i+1].at))return 'length '+[meter,groove,count,e.at,e.len];}}
+  }return ''})()`);
+ assert.equal(bad,'');
+});
+test('Bass fretboard taps pause the play-along before sounding a note',()=>{
+ const {run,ctx}=bsBoot(),clock=bsClock(run,ctx);
+ bsType(run,'| C | F |',{countIn:false});run('page="bassplay";bsStart()');
+ const neck=run('bsNeck(bsLine.segments[0])'),handlers=[...neck.matchAll(/onclick="([^"]+)"/g)].map(m=>m[1]);
+ assert.ok(handlers.length>10);assert.ok(handlers.every(h=>h.startsWith('bsHear(')),'one handler for every fret');
+ for(const handler of [handlers.find(h=>h.endsWith(',-1)')),handlers.find(h=>!h.endsWith(',-1)'))]){
+  run('bsStart()');assert.equal(run('bsState'),'playing');clock.sounds.length=0;run(handler);
+  assert.equal(run('bsState'),'paused',handler);assert.equal(clock.timers.size,0);assert.equal(clock.sounds.length,1,'only the tapped note');
+  run('bsPump()');assert.equal(clock.sounds.length,1,'nothing scheduled behind the tap');
+ }
+});
