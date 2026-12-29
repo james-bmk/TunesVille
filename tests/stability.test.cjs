@@ -1860,3 +1860,128 @@ test('Refreshing a play page stops playback, keeps a typed draft and ignores unr
   assert.equal(b.run('box.value'),'| C | G | Em',name+' draft');assert.equal(b.run(p.data+'.bpm'),99);
  }
 });
+
+// ---------- Smart chord positions ----------
+const gpProgressions=['C Am F G','C Am F G7','E B7 A E','Dm7 G7 Cmaj7 A7','F Bb C F','G D/F# Em C','C#m A E B','Bbm7 Eb9 Abmaj7','C5 G5 Am C/Bb','Eb Cm Ab Bb','B F# G#m E','Am7 D9 Gmaj13 Cadd9 F#m7b5 B7b9'];
+const gpParse=text=>`${JSON.stringify(text)}.split(' ').map(parseSongChord)`;
+
+test('chord positions: every root and quality gets a playable shape that keeps the chord identity',()=>{
+ const {run}=boot();
+ const problem=run(`(()=>{
+  for(let pc=0;pc<12;pc++)for(const q of Object.keys(cpQualities))for(const level of gsLevels){
+   const c=gsChord(pc,q),{path,entries}=gpPlan([c],{...gpDefaults,level,locks:{}}),v=path[0];
+   if(!v)return 'none '+c.label;
+   if(!gsVoicings(c).includes(v))return 'not from the voicing engine '+c.label;
+   if(v.midis.some(m=>!c.pcs.includes(m%12)&&m%12!==c.bass))return 'foreign note '+c.label;
+   const missing=[...gsRequired(c)].filter(p=>!v.midis.some(m=>m%12===p));if(missing.length)return 'incomplete '+c.label;
+   const fretted=v.positions.filter(f=>f>0);if(fretted.length&&Math.max(...fretted)-Math.min(...fretted)>4)return 'span '+c.label;
+   if(v.positions.some((f,s)=>f>0&&!(v.fingers[s]>=1&&v.fingers[s]<=4)))return 'fingering '+c.label;
+   if(gsLevels.indexOf(v.level)>gsLevels.indexOf(level)&&!entries[0].relaxed.includes('level'))return 'silent level '+c.label;
+  }
+  return '';
+ })()`);
+ assert.equal(problem,'');
+});
+
+test('chord positions: slash chords keep their bass and inversions are only used when needed or allowed',()=>{
+ const {run}=boot();
+ assert.equal(run(`(()=>{for(const root of songNames)for(const bass of songNames)for(const q of ['','m','7']){const c=parseSongChord(root+q+'/'+bass),v=gpPlan([c],{...gpDefaults,locks:{}}).path[0];if(v&&v.bass!==c.bass)return c.label;if(!v&&c.pcs.includes(c.bass))return 'none '+c.label}return ''})()`),'');
+ // A root-position shape is used whenever one satisfies the other preferences.
+ assert.equal(run(`(()=>{const c=parseSongChord('F'),open=gsVoicings(c).filter(v=>v.bass===c.pc&&v.level==='beginner');const v=gpPlan(${gpParse('C Am F G')},{...gpDefaults,locks:{}}).path[2];return open.length>0&&v.bass===c.pc})()`),true);
+});
+
+test('chord positions: a chord with no playable shape is left out and said so, never shown incomplete',()=>{
+ const {run,app}=boot();
+ run("gsVoicings=(all=>c=>c.label==='G'?[]:all(c))(gsVoicings)");
+ assert.equal(run(`JSON.stringify(gpPlan(${gpParse('C G F')},{...gpDefaults,locks:{}}).path.map(v=>!!v))`),'[true,false,true]');
+ run("page='gchords';gcTab='changes';gpStep=3;render()");
+ assert.match(app.innerHTML,/left out rather than shown incomplete/);assert.doesNotMatch(app.innerHTML,/undefined|NaN/);
+});
+
+test('chord positions: neck position, compact and barre-free preferences hold, or are said to be set aside',()=>{
+ const {run}=boot();
+ for(const text of gpProgressions)for(const extra of [{position:'open'},{position:'low'},{position:'middle'},{position:'high'},{compact:true},{noBarre:true},{position:'high',compact:true,noBarre:true}]){
+  const problem=run(`(()=>{const prefs={...gpDefaults,level:'advanced',locks:{},...${JSON.stringify(extra)}},r=gpPlan(${gpParse(text)},prefs);
+   for(let i=0;i<r.path.length;i++){const v=r.path[i],off=r.entries[i].relaxed;if(!v)return 'no shape';
+    if(prefs.position!=='any'&&!off.includes('position')&&!gpFits[prefs.position](v))return 'position';
+    if(prefs.compact&&!off.includes('compact')&&(v.max-v.min>2||v.inner))return 'compact';
+    if(prefs.noBarre&&!off.includes('barre')&&v.barre)return 'barre';}
+   return ''})()`);
+  assert.equal(problem,'',text+' '+JSON.stringify(extra));
+ }
+ assert.ok(run(`gpPlan([parseSongChord('Bbm7')],{...gpDefaults,locks:{}}).entries[0].relaxed.length`)>0,'no beginner Bbm7 shape, so it says so');
+});
+
+test('chord positions: the whole-progression path is never worse than per-chord or neighbour-only choices',()=>{
+ const {run}=boot();
+ for(const text of gpProgressions)for(const level of ['beginner','intermediate','advanced'])for(const loop of [true,false]){
+  const [best,first,pairs]=JSON.parse(run(`(()=>{const chords=${gpParse(text)},prefs={...gpDefaults,level:'${level}',inversions:true,same:false,locks:{}},r=gpPlan(chords,prefs,{},${loop});
+   // Both baselines pick from the same shapes: each chord's first recommendation, then the nearest to the previous one.
+   const firsts=chords.map((c,i)=>gsPickVoicings(c,prefs.level).list.find(v=>r.entries[i].list.includes(v))||r.entries[i].list[0]);
+   const near=[firsts[0]];for(let i=1;i<chords.length;i++)near.push([...r.entries[i].list].sort((a,b)=>gsMoveCost(near[i-1],a)-gsMoveCost(near[i-1],b)||a.score-b.score)[0]);
+   return JSON.stringify([gpTotal(r.path,${loop}),gpTotal(firsts,${loop}),gpTotal(near,${loop})])})()`));
+  assert.ok(best<=first+1e-9,`${text} ${level}: ${best} > first choices ${first}`);
+  assert.ok(best<=pairs+1e-9,`${text} ${level}: ${best} > neighbour choices ${pairs}`);
+ }
+});
+
+test('chord positions: repeated chords share one shape by default and long progressions stay quick',()=>{
+ const {run}=boot();
+ const long=Array.from({length:50},()=>'C Am F G').join(' ');
+ const started=Date.now();
+ assert.equal(run(`(()=>{const chords=${gpParse(long)},r=gpPlan(chords,{...gpDefaults,locks:{}});return r.path.length===200&&new Set(r.path).size===4&&r.path.every((v,i)=>v===r.path[i%4])})()`),true);
+ assert.ok(Date.now()-started<5000);
+});
+
+test('chord positions: locked and picked shapes are used, and releasing them returns to the recommendation',()=>{
+ const {run,storage:values}=boot();
+ run("page='gchords';gcTab='changes';render()");
+ const usual=run('gpId(gpCurrent().plan.path[0])');
+ run('gpStep=0;gpShapeStep(1)');
+ const other=run('gpId(gpCurrent().plan.path[0])');assert.notEqual(other,usual);
+ assert.equal(values.has('fretlab-guitar-positions-v1'),false,'picking a shape is for this visit only');
+ run('gpLock()');
+ assert.equal(JSON.parse(values.get('fretlab-guitar-positions-v1')).locks['0||0|0'],other);
+ run('gpChoices={}');assert.equal(run('gpId(gpCurrent().plan.path[0])'),other,'the kept shape survives');
+ run('gpLock()');assert.equal(run('gpId(gpCurrent().plan.path[0])'),usual);
+ run("gpSet('level','advanced');gpSet('position','high')");
+ const saved=JSON.parse(values.get('fretlab-guitar-positions-v1'));assert.equal(saved.level,'advanced');assert.equal(saved.position,'high');
+});
+
+test('chord positions: the Changes view reads songs and progressions without altering them, in both languages',()=>{
+ const songs=JSON.stringify([song('t1','Test song')]);
+ const {run,app,storage:values}=boot({'fretlab-songbook-v1':songs});
+ run('builderAdd(0);builderAdd(3);builderAdd(4)');
+ const builderBefore=values.get('fretlab-builder-v1'),songsBefore=values.get('fretlab-songbook-v1');
+ for(const lang of ['en','vi'])for(const source of ['mine','builder','song:t1']){
+  run(`uiLang='${lang}';page='gchords';gcTab='changes';gpSource='${source}';gpStep=0;render()`);
+  assert.doesNotMatch(app.innerHTML,/undefined|NaN|\[object/,source+' '+lang);
+  assert.match(app.innerHTML,/gs-diagram/,source);
+ }
+ run("gpFromBuilder()");assert.equal(run('gpSource'),'builder');assert.equal(run('gpCurrent().data.chords.length===builder.items.length'),true);
+ run("songSelectedId='t1';songEditing=false;page='songs';render()");assert.match(app.innerHTML,/gpFromSong\(\)/);
+ run("gpOpen('song:gone')");assert.equal(run('gpCurrent(),gpSource'),'mine','a removed song falls back to the picked chords');
+ assert.equal(values.get('fretlab-builder-v1'),builderBefore);assert.equal(values.get('fretlab-songbook-v1'),songsBefore);
+});
+
+test('chord positions: damaged saved choices are ignored and odd values are refused',()=>{
+ for(const bad of ['{','null','[]','"x"',JSON.stringify({level:'x',position:'__proto__',compact:'yes',locks:{'__proto__':'1,1,1,1,1,1','0||0|0':'<img>','bad':'0,0,0,0,0,0'}})]){
+  const {run}=boot({'fretlab-guitar-positions-v1':bad});
+  assert.equal(run('JSON.stringify(gpPrefs)'),JSON.stringify({level:'beginner',position:'any',compact:false,noBarre:false,inversions:false,same:true,locks:{}}),bad);
+  run("page='gchords';gcTab='changes';render()");
+ }
+ const {run}=boot({'fretlab-guitar-positions-v1':JSON.stringify({locks:{'0||0|0':'9,9,9,9,9,9'}})});
+ assert.equal(run(`gpPlan([parseSongChord('C')],gpPrefs).entries[0].fixed`),null,'a shape that does not exist is not forced');
+ run("gpSet('position','constructor');gpPick('nope');gpSelect('x');gpUse('1,2')");
+ assert.equal(run('gpPrefs.position'),'any');assert.equal(run('gpSource'),'mine');
+});
+
+test('chord positions: a tab holding older choices does not overwrite newer ones',()=>{
+ const {a,b,stored}=twoTabs();
+ a.run("gpSet('level','advanced')");
+ b.run("gpSet('position','low')");
+ const saved=stored('fretlab-guitar-positions-v1');
+ assert.equal(saved.level,'advanced');assert.equal(saved.position,'any','the stale change is refused');
+ assert.equal(b.run('gpPrefs.level'),'advanced','and the newer choices are shown');
+ b.run("gpSet('position','low')");assert.equal(stored('fretlab-guitar-positions-v1').position,'low');
+});

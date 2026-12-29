@@ -144,23 +144,6 @@ function gsMoveCost(a,b){
  travel=Math.abs((a.min||0)-(b.min||0));
  return travel*3-kept*4+(b.barre&&!a.barre?2:0);
 }
-// Dynamic programming over a few candidate shapes per chord.
-function gsPlanChanges(chords,level){
- const sets=chords.map(c=>gsPickVoicings(c,level).list);
- if(!sets.length||sets.some(s=>!s.length))return [];
- let rows=sets[0].map(v=>({cost:v.score*.3,path:[v]}));
- for(let i=1;i<sets.length;i++)rows=sets[i].map(v=>{
-  let best=null;
-  for(const r of rows){const cost=r.cost+gsMoveCost(r.path.at(-1),v)+v.score*.3;if(!best||cost<best.cost)best={cost,path:[...r.path,v]};}
-  return best;
- });
- return rows.sort((a,b)=>a.cost-b.cost)[0].path;
-}
-function gsChangeAdvice(c,a,b){
- const kept=[],moved=Math.abs(a.min-b.min);
- for(let s=0;s<6;s++)if(a.positions[s]>0&&a.positions[s]===b.positions[s]&&a.fingers[s]===b.fingers[s])kept.push(gsT('finger '+a.fingers[s]+' on the '+gsStringName(s)+' string','ngón '+a.fingers[s]+' trên dây '+gsStringName(s)));
- return (kept.length?gsT('Keep down ','Giữ nguyên ')+kept.join(', ')+'. ':gsT('Lift and place the fingers together. ','Nhấc và đặt các ngón cùng lúc. '))+(moved?gsT('Move your hand '+moved+(moved===1?' fret.':' frets.'),'Dời bàn tay '+moved+' ngăn.'):gsT('Your hand stays in the same place.','Bàn tay giữ nguyên vị trí.'));
-}
 // ---------- Diagram ----------
 function gsDescribe(c,v){
  return c.label+': '+v.positions.map((f,s)=>gsStringName(s)+' '+(f<0?gsT('muted','chặn'):f===0?gsT('open','dây buông'):gsT('fret ','ngăn ')+f+gsT(' finger ',' ngón ')+v.fingers[s])).join(', ');
@@ -184,7 +167,7 @@ function gsDiagram(c,v){
 const gsCommon=['','m','7','maj7','m7','sus2','sus4','add9'];
 const gsMore=['5','6','m6','dim','aug','dim7','m7b5','mmaj7','7sus4','madd9','69','9','maj9','m9','add11','7b9','7#9','11','m11','13','maj13','m13'];
 const gsQLabel=q=>q===''?gsT('Major','Trưởng'):q==='m'?gsT('Minor','Thứ'):q==='69'?'6/9':q.replace(/b/g,'♭').replace(/#/g,'♯');
-let gcTab='chord',gcRoot=0,gcQuality='',gcLevel='beginner',gcBass='root',gcIndex=0,gcSeq=[{pc:0,q:''},{pc:9,q:'m'},{pc:5,q:''},{pc:7,q:''}],gcStep=0,gcPicked=[-1,-1,-1,-1,-1,-1],gcFinderFrom=0;
+let gcTab='chord',gcRoot=0,gcQuality='',gcLevel='beginner',gcBass='root',gcIndex=0,gcSeq=[{pc:0,q:''},{pc:9,q:'m'},{pc:5,q:''},{pc:7,q:''}],gcPicked=[-1,-1,-1,-1,-1,-1],gcFinderFrom=0;
 function gcCurrent(){
  const c=gsChord(gcRoot,gcQuality),{list,raised}=gsPickVoicings(c,gcLevel,gcBass);
  gcIndex=Math.max(0,Math.min(gcIndex,list.length-1));return {c,list,raised,v:list[gcIndex]};
@@ -230,23 +213,8 @@ function gcChordView(){
  ${ciPanel('guitar')}
  </section>`;
 }
-function gcAdd(){gsStop();if(gcSeq.length<8){gcSeq.push({pc:gcRoot,q:gcQuality});gcStep=gcSeq.length-1}gsRender()}
-function gcRemove(){gsStop();if(gcSeq.length>1){gcSeq.splice(gcStep,1);gcStep=Math.min(gcStep,gcSeq.length-1)}gsRender()}
-function gcSelectStep(i){gsStop();gcStep=flNumber(i,0,gcSeq.length-1,0,true);gsRender()}
-function gcPlayChanges(){
- gsStop();const path=gsPlanChanges(gcSeq.map(s=>gsChord(s.pc,s.q)),gcLevel);if(!path.length)return;audio();
- path.forEach((v,i)=>{gsStrum(v,false,i*1500);seqTimers.push(setTimeout(()=>{gcStep=i;gsRender()},i*1500))});
-}
-function gcChangesView(){
- const chords=gcSeq.map(s=>gsChord(s.pc,s.q)),path=gsPlanChanges(chords,gcLevel);gcStep=Math.min(gcStep,chords.length-1);
- const next=(gcStep+1)%chords.length;
- return `<section class="card gs-card"><h2>${gsT('Smooth chord changes','Chuyển hợp âm mượt')}</h2><p>${gsT('Shapes are chosen so your hand moves as little as possible.','Các thế bấm được chọn để bàn tay di chuyển ít nhất.')}</p>
- <div class="gs-chips" role="group" aria-label="${gsT('Your chords','Hợp âm của bạn')}">${chords.map((c,i)=>gsBtn(escapeHTML(c.label),'gcSelectStep('+i+')',i===gcStep,'data-gs-key="step'+i+'"')).join('')}</div>
- ${path.length?`<div class="gs-pair"><figure><figcaption>${gsT('Now','Hiện tại')}: <b>${escapeHTML(chords[gcStep].label)}</b></figcaption>${gsDiagram(chords[gcStep],path[gcStep])}</figure><figure><figcaption>${gsT('Next','Tiếp theo')}: <b>${escapeHTML(chords[next].label)}</b></figcaption>${gsDiagram(chords[next],path[next])}</figure></div><p>${escapeHTML(gsChangeAdvice(chords[gcStep],path[gcStep],path[next]))}</p>`:''}
- <div class="actions"><button type="button" class="btn" onclick="gcPlayChanges()">${gsT('Hear the changes','Nghe chuyển hợp âm')}</button><button type="button" class="btn ghost" onclick="gsStop()">${gsT('Stop','Dừng')}</button></div>
- ${fold('gc-edit',gsT('Change the chords','Đổi hợp âm'),`<p class="small">${gsT('Pick a root and type, then add it.','Chọn nốt gốc và loại rồi thêm vào.')}</p><div class="gs-pick">${gsSelect('gcRoot',gsT('Root','Nốt gốc'),gsRootItems(),gcRoot,"gcSet('root',this.value)")}${gsSelect('gcQ',gsT('Chord type','Loại hợp âm'),[...gsCommon,...gsMore].map(q=>[q,gsQLabel(q)]),gcQuality,"gcSet('quality',this.value)")}</div><div class="actions"><button type="button" class="btn secondary" onclick="gcAdd()" ${gcSeq.length>=8?'disabled':''}>${gsT('Add chord','Thêm hợp âm')}</button><button type="button" class="btn ghost" onclick="gcRemove()" ${gcSeq.length<2?'disabled':''}>${gsT('Remove selected','Bỏ hợp âm đang chọn')}</button></div>`)}
- </section>`;
-}
+function gcAdd(){gsStop();if(gcSeq.length<8){gcSeq.push({pc:gcRoot,q:gcQuality});gpStep=gcSeq.length-1}gsRender()}
+function gcRemove(){gsStop();if(gcSeq.length>1){gcSeq.splice(gpStep,1);gpStep=Math.min(gpStep,gcSeq.length-1)}gsRender()}
 function gcTap(s,f){
  gcPicked[s]=gcPicked[s]===f?-1:f;if(gcPicked[s]>=0)playNote(gsOpen[s]+f,.8,'guitar');gsRender();
 }
