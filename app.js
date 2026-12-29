@@ -19,6 +19,8 @@ function sanitizeProgress(v){
  return base;
 }
 let data;try{data=sanitizeProgress(JSON.parse(localStorage.getItem('fretlab-data-v1')||'{}'))}catch{data=structuredClone(defaultData)}
+// Older data kept the preference inside the progress record; it is used until a choice is saved here.
+try{const saved=localStorage.getItem('fretlab-instrument-v1');if(saved==='guitar'||saved==='bass')data.instrument=saved}catch{}
 let inst=data.instrument, page='today', lessonIndex=0, toastTimeout, root=9, scale='Minor pentatonic', display='notes', showAll=false, chord='Em', groove=0, lessonAnswers={}, practiceSeconds=0, practiceStart=0, practiceInterval=null, practiceKind='Technique', practiceGoal=data.goal, metroBpm=75, metroBeats=4, metroTimer=null, metroBeat=0, metroRunning=false, tapTimes=[], seqTimers=[], seqPlaying=false, tunerStream=null,tunerFrame=0,tunerActive=false, tunerAnalyser=null,tunerSmooth=0, audioCtx=null, earMode='interval', earQ=null, earSelected=null, earRun={correct:0,total:0}, practiceElapsed=0;
 const navs=[['today','home','Home'],['basshub','bass','Bass'],['pianohub','piano','Piano'],['guitarhub','guitar','Guitar'],['fretboard','neck','Fretboard'],['piano','piano','Keyboard'],['companion','hands','Piano Companion'],['songs','songs','Songs'],['builder','loop','Progressions'],['bassfill','fill','Bass Fill Builder'],['theory','theory','Theory'],['ear','ear','Ear training']];
 // Three instrument workspaces share the same modules; choosing one presets every module's instrument.
@@ -29,11 +31,8 @@ const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusabl
 const logoMark='<span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 6v8a7 7 0 0 0 14 0V6M16 21v6"/><circle cx="16" cy="11" r="2.5"/></svg></span>';
 let workspace=null;
 const pageWorkspace=p=>p==='basshub'||p==='bassfill'?'bass':p==='pianohub'||p==='piano'||p==='companion'?'piano':p==='guitarhub'?'guitar':p==='fretboard'?inst:p==='today'?null:workspace||inst;
-// Update only the instrument preference: a stale tab must not overwrite newer scores or sessions.
-function saveInstrument(i){
- data.instrument=i;
- try{const raw=localStorage.getItem('fretlab-data-v1'),stored=raw===null?data:JSON.parse(raw);if(stored&&typeof stored==='object'&&!Array.isArray(stored))localStorage.setItem('fretlab-data-v1',JSON.stringify({...stored,instrument:i}))}catch{}
-}
+// The instrument preference has its own key, so choosing an instrument never touches learning data.
+function saveInstrument(i){data.instrument=i;try{localStorage.setItem('fretlab-instrument-v1',i)}catch{}}
 // Selecting an instrument is session state. It never rewrites the saved progression.
 function useWorkspace(w){
  if(!workspaces[w]||w===workspace)return;workspace=w;

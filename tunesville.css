@@ -162,7 +162,6 @@ h1{font-weight:650;letter-spacing:-.035em}
  .shape-panel .fret-settings{grid-template-columns:1fr 1fr auto}
  .shape-panel .fret-settings .segmented{grid-column:auto}
  .shape-panel .shape-toolbar{margin:6px 0 2px}
- .shape-panel .fret-board-top{display:none}
 }
 
 /* Compact pickers keep the keyboard high. */
@@ -232,14 +231,19 @@ h1{font-weight:650;letter-spacing:-.035em}
  .piano-panel>.piano-controls{width:300px;display:inline-grid;grid-template-columns:90px 1fr;gap:6px}
  .piano-panel .piano-modes button{padding:6px 10px}
  .piano-panel .piano-keyboard,.cp-panel .piano-keyboard{height:130px}
- .piano-board-head{display:none}
+ .piano-board-head>span{display:none}
+ .piano-board-head{justify-content:center;margin:0 0 4px}
  .cp-content .cp-tabs .cp-opt{min-height:38px;padding:4px 10px}
  .cp-pick{grid-template-columns:90px minmax(0,1fr)}
  .cp-pick-two{grid-template-columns:90px 180px minmax(0,1fr)}
  .cp-pick-two .cp-chips{grid-column:auto}
  .cp-panel>h2{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .bfg-page{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
- .bfg-quick .btn{display:none}
+ .bfg-quick .bfg-quick-jump{display:none}
+ .bfg-page .bfg-quick{display:flex;align-items:center;gap:8px}
+ .bfg-quick .bfg-selects{flex:1;min-width:0}
+ .bfg-quick .field{margin:0}
+ .bfg-quick .btn{flex:none;width:auto;margin:0;min-height:44px}
  .bfg-example-title,.bfg-sample-transport .btn{min-height:0}
  .bfg-example-title{display:none}
  .bfg-sample-transport .btn{min-height:38px}
