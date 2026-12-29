@@ -169,9 +169,11 @@ function paPlan(data,o){
 // ---------- Source ----------
 let paSong=null,paLine=null;
 const paPattern=()=>paS.side==='b'?paPrefs.other:paPrefs.pattern;
+// Typed chords keep their own timing record here; every other source shares one with Play Along.
+const paStoreId=id=>id==='manual'?paManualStore:id;
 function paBuild(){
  const id=paS.id||paPrefs.source;
- paSong=bsRead(id,{transpose:paS.transpose,meter:paS.meter,bpm:paS.bpm,chart:paPrefs.chart,chartMeter:paPrefs.meter,key:-1,store:id==='manual'?paManualStore:id});
+ paSong=bsRead(id,{transpose:paS.transpose,meter:paS.meter,bpm:paS.bpm,chart:paPrefs.chart,chartMeter:paPrefs.meter,key:-1,store:paStoreId(id)});
  paLine=paPlan(paSong,{pattern:paPattern(),level:paPrefs.level,loop:paPrefs.loop,from:paS.from,to:paS.to??undefined});
  return paLine;
 }
@@ -187,12 +189,20 @@ function paSilence(){
  if(paFrame!==null){if(typeof cancelAnimationFrame==='function')cancelAnimationFrame(paFrame);paFrame=null}
  paClicks.forEach(c=>c.stop());paClicks.clear();pianoStop(false);
 }
+// Sounds an event for `ticks` of the current run; a note that is already held gets only what is left of it.
+function paVoice(e,ticks,when){
+ const volume=e.hand==='lh'?.13:.11/Math.sqrt(e.midis.length);
+ for(const m of e.midis)pianoSound(m,Math.max(.12,ticks*paRun.spt*.95),volume,when);
+}
 function paStart(position=0,countIn=paPrefs.countIn){
  if(!paLine?.total)return;
  paSilence();stopSequence();
  const a=audio(),queue=bsQueueFor(paLine,paPrefs.click).filter(q=>q.click!==undefined||paHears(paLine.events[q.n].hand));
  paState='playing';paRun=bsNewRun(paLine,queue,{bpm:paBpm(),position,countIn,now:a.currentTime});paAt=paRun.at;paLit='';
  paRun.countIn.forEach(([accent,when])=>paClick(accent,when));
+ // Picking up inside a held note (resume, new style) sounds the rest of it. Later attacks are queued as usual.
+ const first=paRun.first;
+ for(const e of paLine.events)if(e.at<first&&first<e.at+e.len&&paHears(e.hand))paVoice(e,e.at+e.len-first,paRun.origin+first*paRun.spt);
  paPump();paDraw();paButtons();
 }
 function paPump(){
@@ -200,8 +210,7 @@ function paPump(){
  const now=audio().currentTime;
  bsDue(paRun,now,paPrefs.loop,(q,when)=>{
   if(q.click!==undefined){paClick(q.click,when);return;}
-  const e=paLine.events[q.n],volume=e.hand==='lh'?.13:.11/Math.sqrt(e.midis.length);
-  for(const m of e.midis)pianoSound(m,Math.max(.12,e.len*paRun.spt*.95),volume,when);
+  const e=paLine.events[q.n];paVoice(e,e.len,when);
  });
  paClicks.forEach(c=>{if(c.when<now-.2)paClicks.delete(c)});
  if(!paPrefs.loop&&bsRunEnded(paRun,now)){paStop();return;}
@@ -278,15 +287,17 @@ function paApply(change,focus,keep=false){
  paRender(focus);
  if(playing&&keep)paStart(paAt,false);
 }
+// Chooses style A. If it was style B the two swap, so there are always two styles to compare.
+function paChoose(pattern){if(paPrefs.other===pattern)paPrefs.other=paPrefs.pattern;paPrefs.pattern=pattern;paS.side='a';}
 function paSet(key,value){
  // Tempo changes no notes, so nothing is redrawn and keyboard focus can move on from the field.
  if(key==='bpm'){
-  paPause();paS.bpm=flNumber(value,30,240,paSong.bpm);bsSaveSource(paSong.store,{bpm:paS.bpm},paSong);paSong.bpm=paS.bpm;
-  const input=$('#pa-bpm');if(input)input.value=paS.bpm;return;
+  paPause();const bpm=flNumber(value,30,240,paSong.bpm);paS.bpm=bpm;bsSaveSource(paSong.store,{bpm},paSong);paSong.bpm=bpm;
+  const input=$('#pa-bpm');if(input)input.value=bpm;return;
  }
  const listening=['pattern','other','level','hand','click','countIn','loop','slow','pedal'].includes(key);
  paApply(()=>{
-  if(key==='pattern'&&flOwn(paPatterns,value)){if(paPrefs.other===value)paPrefs.other=paPrefs.pattern;paPrefs.pattern=value;paS.side='a';}
+  if(key==='pattern'&&flOwn(paPatterns,value))paChoose(value);
   else if(key==='other'&&flOwn(paPatterns,value)&&value!==paPrefs.pattern)paPrefs.other=value;
   else if(key==='level')paPrefs.level=value==='full'?'full':'easy';
   else if(key==='hand'&&['both','lh','rh'].includes(value))paPrefs.hand=value;
@@ -302,7 +313,7 @@ function paSide(side){
  const position=paState==='paused'?Math.min(paAt,Math.max(0,paLine.total-bsBeat)):paLine.segments[Math.max(0,paS.sel-paLine.from)]?.start||0;
  paRender('#pa-side-'+side);paStart(position,playing?false:paPrefs.countIn);
 }
-function paEasier(){paApply(()=>{paPrefs.pattern='ballad';paPrefs.level='easy';paS.side='a';},'#pa-pattern',true);}
+function paEasier(){paApply(()=>{paChoose('ballad');paPrefs.level='easy';},'#pa-pattern',true);}
 function paSetBeats(i,value){
  const beats=Number(value);if(!Number.isInteger(i)||!paSong?.chords[i]||!bsBeatChoices.includes(beats))return;
  paApply(()=>{bsSaveSource(paSong.store,{beats:{[i]:beats}},paSong);paAt=0;},'#pa-beats-'+i);

@@ -1409,3 +1409,48 @@ test('Accompaniment never compares a style with itself, and opens the editor for
  assert.doesNotMatch(run("paPatternOptions(paPrefs.other,paPrefs.pattern)"),/value="ballad"/);
  run("paSource('manual')");assert.equal(run("foldState['pa-typed']"),true);
 });
+test('Accompaniment resume, style changes and A/B switching restore only the notes still held',()=>{
+ const {run,ctx}=boot(),clock=paClock(run,ctx),spt=.5/12;
+ const setup=prefs=>{run('paStop()');paType(run,'| C | F |',{countIn:false,click:false,loop:true,...prefs});run('paS.bpm=120;paBuild();page="accompany"');};
+ // Starts from the top and stops inside the given beat of the first bar.
+ const playTo=beat=>{run('paStart(0,false)');clock.advance(.08+(beat-1)*.5+.2);};
+ // Every note that starts where playback picks up, as midi:remaining-ticks.
+ const resume=(action,lead=0)=>{clock.sounds.length=0;const when=clock.now+.08+lead;run(action);
+  assert.ok(clock.sounds.every(s=>s.when>when-1e-6),'nothing restarts earlier in the bar');
+  return clock.sounds.filter(s=>Math.abs(s.when-when)<1e-6).map(s=>s.midi+':'+Math.round(s.dur/spt/.95)).sort().join();};
+ setup({pattern:'ballad'});playTo(2);run('paPause()');assert.equal(run('paAt'),12);
+ assert.equal(resume('paToggle()'),'36:36,60:12,64:12,67:12','bass and chord sustain for what is left of them');
+ clock.advance(1);assert.equal(clock.sounds.filter(s=>s.midi===36).length,1,'the held bass is not struck twice');
+ setup({pattern:'ballad'});playTo(3);run('paPause()');
+ assert.equal(resume('paToggle()'),'36:24,60:24,64:24,67:24','the chord that ended on beat 3 is not replayed beside the new one');
+ setup({pattern:'ballad',hand:'rh'});playTo(2);run('paPause()');assert.equal(resume('paToggle()'),'60:12,64:12,67:12','hand isolation still applies');
+ setup({pattern:'ballad',countIn:true});run('paStart(0,false)');clock.advance(.78);run('paPause()');
+ assert.equal(resume('paToggle()',4*.5),'36:36,60:12,64:12,67:12','held notes wait for the count-in');
+ setup({pattern:'arpeggio'});playTo(2);
+ assert.equal(resume("paSet('pattern','ballad')"),'36:36,60:12,64:12,67:12','mid-playback pattern change');
+ assert.equal(run('paState'),'playing');
+ setup({pattern:'rootfifth',other:'ballad'});playTo(2);
+ assert.equal(resume("paSide('b')"),'36:36,60:12,64:12,67:12','A/B switch');
+ run('paStop()');
+});
+test('Accompaniment and Play Along pick up a tempo changed on the other page',()=>{
+ const {run}=boot();
+ const piano=()=>run('paLeave();paPage();paSong.bpm'),bass=()=>run('bsStop();bsPage();bsSong.bpm');
+ run("paOpen('song:city');bsOpen('song:city')");
+ assert.equal(piano(),104);run("paSet('bpm',90)");assert.equal(bass(),90);
+ run("bsSet('bpm',110)");assert.equal(piano(),110,'bass to piano');
+ run("paSet('bpm',95)");assert.equal(bass(),95,'piano to bass');
+ // A tempo handed over from the song page stays until a newer one is set.
+ run("paOpen('song:city',{bpm:70})");assert.equal(piano(),70);assert.equal(piano(),70);
+ bass();run("bsSet('bpm',112)");assert.equal(piano(),112);
+ // Typed chords are kept apart, so neither page's tempo leaks into the other's.
+ run("paOpen('manual');bsOpen('manual')");piano();run("paSet('bpm',60)");bass();run("bsSet('bpm',130)");
+ assert.equal(piano(),60);assert.equal(bass(),130);
+});
+test('Accompaniment easiest setting keeps two different styles to compare',()=>{
+ const {run}=boot();
+ for(const [pattern,other,expected] of [['pop','ballad','ballad:pop'],['octave','ballad','ballad:octave'],['octave','pop','ballad:pop'],['ballad','pop','ballad:pop']]){
+  paType(run,'| C |',{pattern,other,level:'full'});run('page="accompany";paEasier()');
+  assert.equal(run("paPrefs.pattern+':'+paPrefs.other+':'+paPrefs.level"),expected+':easy',pattern+'/'+other);
+ }
+});

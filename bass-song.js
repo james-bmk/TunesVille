@@ -276,8 +276,8 @@ function bsSet(key,value){
  // Tempo changes no notes, so nothing is redrawn and keyboard focus can move on from the field.
  if(key==='bpm'){
   if(bsState==='playing')bsPause();
-  bsS.bpm=flNumber(value,30,240,bsSong.bpm);bsSaveSource(bsSong.id,{bpm:bsS.bpm});bsSong.bpm=bsS.bpm;
-  const input=$('#bs-bpm');if(input)input.value=bsS.bpm;return;
+  const bpm=flNumber(value,30,240,bsSong.bpm);bsS.bpm=bpm;bsSaveSource(bsSong.id,{bpm});bsSong.bpm=bpm;
+  const input=$('#bs-bpm');if(input)input.value=bpm;return;
  }
  bsChange(()=>{
   if(key==='groove'&&flOwn(bsGrooves,value))bsPrefs.groove=value;
@@ -294,7 +294,9 @@ function bsSaveSource(id,{beats,bpm,reset},song=bsSong){
  const stored=bsStored(id),same=stored.sig===song.sig;
  // A tempo change leaves saved lengths as they are, even ones for an earlier version of the chart.
  const value={v:1,sig:beats?song.sig:stored.sig,beats:beats?{...(same&&!reset?stored.beats:{}),...beats}:stored.beats,bpm:bpm??stored.bpm,base:bpm===undefined?stored.base:song.base};
- try{localStorage.setItem(bsSongPrefix+id,JSON.stringify(value))}catch{toast(bfT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'))}
+ try{localStorage.setItem(bsSongPrefix+id,JSON.stringify(value))}catch{toast(bfT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'));return;}
+ // A saved tempo is now the newest one: both pages let go of what they held for this record and read it.
+ if(bpm!==undefined){if((bsS.id||bsPrefs.source)===id)bsS.bpm=null;if(paStoreId(paS.id||paPrefs.source)===id)paS.bpm=null;}
 }
 function bsSetBeats(i,value){
  const beats=Number(value);if(!Number.isInteger(i)||!bsSong?.chords[i]||!bsBeatChoices.includes(beats))return;
