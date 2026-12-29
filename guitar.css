@@ -1,4 +1,4 @@
-/* Guitar Studio: chord companion, CAGED explorer and solo builder. Colours come from the shared variables. */
+/* Guitar Studio: chord companion and CAGED explorer. Colours come from the shared variables. */
 .gs-card{min-width:0}
 .gs-tabs,.gs-chips{display:flex;gap:6px;flex-wrap:wrap}
 .gs-tabs{margin-bottom:10px}
@@ -7,7 +7,6 @@
 .gs-opt.on{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
 .gs-opt:disabled{opacity:.45;cursor:not-allowed}
 .gs-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.gs-pick-three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .gs-pick .field{min-width:0;margin:0 0 6px}
 .gs-pick select,.gs-pick input{width:100%;min-height:44px}
 .gs-chord{display:grid;grid-template-columns:minmax(180px,240px) minmax(0,1fr);gap:18px;align-items:start;margin:8px 0}
@@ -43,8 +42,6 @@
 .gs-isroot .gs-dot{border-radius:5px}
 .gs-shape.gs-isroot .gs-dot{background:var(--accent)}
 .gs-shared .gs-dot{outline:2px dotted var(--warn);outline-offset:2px}
-.gs-target .gs-dot{background:var(--warn)}
-.gs-selected .gs-dot{outline:2px solid var(--txt);outline-offset:2px}
 .gs-cell.playing .gs-dot{box-shadow:0 0 14px var(--accent);border-color:var(--accent)}
 .gs-cell.playing:not(:has(.gs-dot)){box-shadow:inset 0 0 0 2px var(--accent)}
 .gs-cell:focus-visible{outline-offset:-3px}
@@ -52,20 +49,10 @@
 .gs-legend i{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:50%;border:2px solid transparent}
 .gs-key-root{background:var(--accent);border-radius:2px!important}.gs-key-shape{background:var(--scale)}
 .gs-key-chord{border-color:var(--mint)!important}.gs-key-scale{border:2px dashed var(--scale)!important}.gs-key-shared{border:2px dotted var(--warn)!important}
-.gs-transport{align-items:center}
-.gs-events{display:flex;gap:6px;overflow-x:auto;padding:4px 2px}
-.gs-event{flex:none;min-width:62px;min-height:56px;padding:4px 8px;display:flex;flex-direction:column;align-items:center;gap:0;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:8px}
-.gs-event small{font-size:11px;line-height:1.25}
-.gs-event.on{border-color:var(--accent)}
-.gs-event.playing{box-shadow:0 0 12px var(--accent)}
-.gs-saved{list-style:none;padding:0;margin:8px 0 0}
-.gs-saved li{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
-.gs-saved li>span{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
 @media(max-width:760px){
  .gs-content .header p{display:none}
  .gs-chord{grid-template-columns:1fr;gap:6px}
  .gs-diagram{max-width:190px}
- .gs-pick-three{gap:6px}
  .gs-content .gs-chips,.gs-content .gs-tabs{flex-wrap:nowrap;overflow-x:auto;padding:2px}
  .gs-content .gs-chips .gs-opt,.gs-content .gs-tabs .gs-opt{flex:none;white-space:nowrap}
 }
