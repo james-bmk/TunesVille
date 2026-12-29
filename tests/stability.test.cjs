@@ -640,3 +640,49 @@ test('Scale mismatch warning remains visible outside collapsed music theory in b
   assert.match(ref,/id="bfgMusicTheory" class="bfg-music-theory"\s*>/);
  }
 });
+
+const draftsOf=storage=>[...storage].filter(([k])=>k.startsWith('fretlab-bass-editor-draft-')).map(([,v])=>v);
+test('Custom editor duplicate-tab race: the source draft survives edits made while the copy starts, without any storage event',()=>{
+ const shared=new Map(),session=new Map(),a=boot({},shared,session);a.run("bfeInit();bfePut(0,8)");
+ const source=a.run('bfeDraftPrefix+bfeTab'),copy=boot({},shared,new Map(session));
+ const set=copy.ctx.localStorage.setItem;let raced=false;
+ // Tab A edits after tab B has read A's draft and while B writes its own copy.
+ copy.ctx.localStorage.setItem=(k,v)=>{if(!raced&&k.startsWith('fretlab-bass-editor-draft-')){raced=true;a.run('bfePut(0,10)')}set(k,v)};
+ copy.run('bfeInit()');assert.equal(raced,true);
+ assert.equal(JSON.parse(shared.get(source)).draft.slots[0].f,10);
+});
+test('Custom editor reloads and unedited new tabs do not accumulate draft copies',()=>{
+ const shared=new Map(),session=new Map();let tab=boot({},shared,session);tab.run('bfeInit();bfePut(0,8)');
+ for(let i=0;i<5;i++){tab.run('bfePageHide()');tab=boot({},shared,session);tab.run('bfeInit()')}
+ assert.equal(draftsOf(shared).length,1);assert.equal(tab.run('bfeState.draft.slots[0].f'),8);
+ for(let i=0;i<5;i++){const t=boot({},shared,new Map());t.run('bfeInit();bfePageHide()');assert.equal(t.run('bfeState.draft.slots[0].f'),8)}
+ assert.equal(draftsOf(shared).length,1);
+ // A page restored from the back/forward cache is live again, so a copy of it must not remove its draft.
+ tab.run('bfePageHide();bfePageShow()');const dup=boot({},shared,new Map(session));dup.run('bfeInit()');assert.equal(draftsOf(shared).length,2);
+});
+test('Custom editor Open never loads a different fill after the shown one is deleted or its number reused',()=>{
+ const shared=new Map(),a=boot({},shared),b=boot({},shared);
+ a.run("confirm=()=>true;bfeInit();bfePut(0,3);bfeDraftName('A');bfeSave();bfePut(0,4);bfeDraftName('B');bfeSave(true);bfePage();bfeNew()");
+ a.run('bfePage()');b.run('confirm=()=>true;bfeInit();bfeDelete(1)');
+ a.run('bfeLoad(1)');assert.equal(a.run('bfeState.draft.name'),'');assert.match(a.run('bfeMessage'),/changed in another tab/);
+ a.run('bfeSync()');b.run("bfePut(0,5);bfeDraftName('C');bfeSave(true)");
+ assert.equal(fills(shared)[0].draft.name,'C');
+ // The screen still shows the list from before the other tab's changes.
+ a.run("bfeDisplayedSaved=[{id:1,key:'fretlab-bass-editor-fill-1-gone',draft:bfeState.draft}];bfeLoad(1)");
+ assert.equal(a.run('bfeState.draft.name'),'');
+});
+test('Custom editor keeps the raw copy of a partly damaged fill or draft through save, rename and delete',()=>{
+ const key='fretlab-bass-editor-fill-1-x',draft={name:'Hurt',current:'C',next:'G',beats:4,division:1,slots:[{kind:'note',s:0,f:3},{kind:'note',s:9,f:1},null,null,null]};
+ const raw=JSON.stringify({id:1,draft}),kept=s=>[...s].some(([k,v])=>k.startsWith('fretlab-bass-editor-recovery-')&&v===raw);
+ for(const action of ['bfeLoad(1);bfeSave()','bfeRename(1)','bfeDelete(1)']){
+  const t=boot({[key]:raw});t.run("confirm=()=>true;prompt=()=>'Renamed';bfeInit()");
+  assert.match(t.run('bfeStatusText()'),/could not be read/);t.run(action);
+  assert.equal(t.storage.has(key),false,action);assert.ok(kept(t.storage),action);
+  // If the recovery copy cannot be written, the original stays.
+  const full=boot({[key]:raw});full.run("confirm=()=>true;prompt=()=>'Renamed';bfeInit();var set=localStorage.setItem;localStorage.setItem=(k,v)=>{if(k.startsWith('fretlab-bass-editor-recovery-'))throw Error('quota');set(k,v)}");
+  full.run(action);assert.equal(full.storage.get(key),raw,action);
+ }
+ const session=new Map([['fretlab-bass-editor-tab','old'],['fretlab-bass-editor-closed','old']]),damaged=JSON.stringify({draft,activeKey:null,at:1});
+ const t=boot({},new Map([['fretlab-bass-editor-draft-old',damaged]]),session);t.run('bfeInit()');
+ assert.ok([...t.storage].some(([k,v])=>k.startsWith('fretlab-bass-editor-recovery-')&&v===damaged)||t.storage.get('fretlab-bass-editor-draft-old')===damaged);
+});

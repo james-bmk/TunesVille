@@ -50,14 +50,17 @@ function bfeRead(raw){
 // Storage never overwrites another tab's data, with or without Web Locks:
 //  - each saved fill version has its own immutable key; an update writes a new key, then removes
 //    only the version it was based on, so concurrent updates both survive;
-//  - each open tab autosaves its draft under its own key;
+//  - each page load autosaves its draft under its own key, and only removes the previous key of
+//    this same tab once that page has said it is closing (never another tab's);
+//  - a partly damaged entry is copied to a recovery key before anything removes it;
 //  - the earlier single-key library (bfeKey) is imported once and never modified.
 // Unreadable entries are left untouched in the browser.
 const bfeFillPrefix='fretlab-bass-editor-fill-',bfeDraftPrefix='fretlab-bass-editor-draft-';
 const bfeMigratedKey='fretlab-bass-editor-migrated-v1',bfeTabKey='fretlab-bass-editor-tab';
+const bfeClosedKey='fretlab-bass-editor-closed',bfeRecoveryPrefix='fretlab-bass-editor-recovery-';
 const bfeUid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 let bfeState=null,bfeCursor=0,bfeUndoStack=[],bfeRedoStack=[],bfeMessage='',bfeStorageError=false;
-let bfeTab='',bfeDraftWritten=false,bfeUnreadable=0,bfeOtherDrafts=[],bfeConflict=false,bfeDisplayedSaved=null,bfeDisplayedDrafts=null,bfeLegacyDamaged=false;
+let bfeTab='',bfeDraftWritten=false,bfeUnreadable=0,bfeOtherDrafts=[],bfeConflict=false,bfeDisplayedSaved=null,bfeDisplayedDrafts=null,bfeLegacyDamaged=false,bfeRecovered=false;
 const bfeRecord=(state,id)=>state.saved.find(x=>x.id===id);
 function bfeKeys(prefix){const out=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(prefix))out.push(k)}return out.sort()}
 function bfeParse(key){
@@ -65,11 +68,37 @@ function bfeParse(key){
  try{const v=JSON.parse(raw);return v&&typeof v==='object'?v:null}catch{return null}
 }
 function bfeValidDraft(v){return !!v&&typeof v==='object'&&!!parseSongChord(v.current)&&!!parseSongChord(v.next)}
+// Sanitizing must not silently drop or change anything that was stored.
+function bfeLossless(v){
+ const clean=bfeSanitize(v,bfeSanitize(bfeDefault()));
+ return Object.keys(v).every(k=>{
+  if(k!=='slots')return flOwn(clean,k)&&v[k]===clean[k];
+  return Array.isArray(v.slots)&&v.slots.length<=clean.slots.length&&v.slots.every(cell=>{
+   if(cell===null)return true;
+   const out=bfeCell(cell,clean.division);
+   return !!out&&Object.keys(cell).every(c=>cell[c]===out[c]||(c==='ticks'&&out.kind==='note'&&cell[c]===4/clean.division));
+  });
+ });
+}
+// The only way a stored fill or draft is removed. Damaged raw data is copied and verified first.
+function bfeRemoveStored(key){
+ try{
+  const raw=localStorage.getItem(key);if(raw===null)return true;
+  const v=bfeParse(key);
+  if(!bfeValidDraft(v?.draft)||!bfeLossless(v.draft)){
+   const copy=bfeRecoveryPrefix+bfeUid();localStorage.setItem(copy,raw);
+   if(localStorage.getItem(copy)!==raw)throw Error('Recovery copy not saved');
+   bfeRecovered=true;
+  }
+  localStorage.removeItem(key);return true;
+ }catch{bfeStorageError=true;return false}
+}
 function bfeReadSaved(){
  const fallback=bfeSanitize(bfeDefault()),list=[],used=new Set();bfeUnreadable=0;
  for(const key of bfeKeys(bfeFillPrefix)){
   const v=bfeParse(key),draft=bfeValidDraft(v?.draft)?bfeSanitize(v.draft,fallback):null;
   if(!draft||!draft.name||!draft.slots.some(bfeValidNote)||!Number.isInteger(v.id)||v.id<1||v.id>1000000000){bfeUnreadable++;continue}
+  if(!bfeLossless(v.draft))bfeUnreadable++;
   list.push({id:v.id,key,draft});
  }
  list.sort((a,b)=>a.id-b.id||(a.key<b.key?-1:1));
@@ -89,7 +118,7 @@ function bfeReadDrafts(){
 // Copy the earlier single-key library into per-fill keys. The original stays as it was.
 function bfeMigrate(){
  const raw=localStorage.getItem(bfeKey);if(raw===null)return null;
- let intact=true;try{const v=JSON.parse(raw);intact=raw.length<=180000&&(!v?.saved||v.saved.length===bfeRead(raw).saved.length)}catch{intact=false}
+ let intact=true;try{const v=JSON.parse(raw);intact=raw.length<=180000&&(!v?.draft||bfeLossless(v.draft))&&(!v?.saved||(v.saved.length===bfeRead(raw).saved.length&&v.saved.every(x=>bfeLossless(x.draft))))}catch{intact=false}
  const old=bfeRead(raw);
  if(localStorage.getItem(bfeMigratedKey)===null){
   try{
@@ -107,14 +136,15 @@ function bfeInit(){
  try{
   const old=bfeMigrate();
   state.saved=bfeReadSaved();
-  let previous=null;try{previous=sessionStorage.getItem(bfeTabKey)}catch{}
+  let previous=null,closed=null;try{previous=sessionStorage.getItem(bfeTabKey);closed=sessionStorage.getItem(bfeClosedKey)}catch{}
   const drafts=bfeReadDrafts(),own=drafts.find(x=>x.key===bfeDraftPrefix+previous),start=own||drafts[0];
   if(start){state.draft=start.draft;state.activeKey=start.activeKey}
   else if(old){state.draft=old.draft;state.activeKey=state.saved.find(x=>x.key===bfeFillPrefix+old.activeId+'-v1')?.key||null}
   bfeState=state;
   // A reload moves its draft to a new key. A duplicated tab shares sessionStorage, not the key.
   try{sessionStorage.setItem(bfeTabKey,bfeTab)}catch{}
-  if((start||old)&&bfeStoreDraft()&&own)localStorage.removeItem(own.key);
+  // A new tab only viewing another draft writes nothing; a first import keeps its own copy.
+  if((own||(!start&&old))&&bfeStoreDraft()&&own&&previous===closed)bfeRemoveStored(own.key);
  }catch{bfeStorageError=true;bfeState=state}
  bfeSync();
 }
@@ -149,7 +179,6 @@ function bfeWriteFill(id,draft){
  const key=bfeFillPrefix+id+'-'+bfeUid(),raw=JSON.stringify({id,draft});
  try{localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw Error('Fill not saved');return key}catch{bfeStorageError=true;return null}
 }
-function bfeRemoveFill(key){try{localStorage.removeItem(key);return true}catch{bfeStorageError=true;return false}}
 function bfeFocusSelector(){
  const a=document.activeElement;if(!a)return null;
  if(/^bfe-[a-zA-Z0-9-]+$|^bfeUndo$|^bfeRedo$/.test(a.id||''))return '#'+a.id;
@@ -165,8 +194,18 @@ function bfeStorageChanged(event){
  if(!bfeSync())return;
  if(before!==view()&&page==='bassfill'&&bfg.view==='editor'&&!bfPlaying&&!['INPUT','SELECT'].includes(document.activeElement?.tagName))bfeRender(bfeFocusSelector())
 }
+// Recorded per tab (sessionStorage), so a duplicate of a live tab never sees it as closed.
+function bfePageHide(){if(bfeTab)try{sessionStorage.setItem(bfeClosedKey,bfeTab)}catch{}}
+// Restored from the back/forward cache: this page and its draft are live again.
+function bfePageShow(){
+ if(!bfeState)return;
+ try{sessionStorage.setItem(bfeClosedKey,'')}catch{}
+ if(bfeDraftWritten)bfeStoreDraft();
+}
 window.addEventListener?.('storage',bfeStorageChanged);
-function bfeStatusText(){return bfeMessage+(bfeUnreadable||bfeLegacyDamaged?' '+bfeT('Some saved data could not be read. It is left untouched in this browser; do not clear site storage.','Có dữ liệu đã lưu không đọc được. Dữ liệu vẫn được giữ nguyên trong trình duyệt; không xóa dữ liệu trang.'):'')+(bfeConflict?' '+bfeT('The open saved fill changed in another tab. Save as new to keep this draft.','Fill đã lưu thay đổi ở tab khác. Chọn Lưu thành bản mới để giữ bản nháp.'):'')+(bfeStorageError?' '+bfeT('Storage unavailable; current changes may be lost on reload.','Không thể ghi bộ nhớ; thay đổi hiện tại có thể mất khi tải lại.'):'')}
+window.addEventListener?.('pagehide',bfePageHide);
+window.addEventListener?.('pageshow',e=>{if(e.persisted)bfePageShow()});
+function bfeStatusText(){return bfeMessage+(bfeUnreadable||bfeLegacyDamaged?' '+bfeT('Some saved data could not be read. It is left untouched in this browser; do not clear site storage.','Có dữ liệu đã lưu không đọc được. Dữ liệu vẫn được giữ nguyên trong trình duyệt; không xóa dữ liệu trang.'):'')+(bfeRecovered?' '+bfeT('A copy of the damaged data was kept in this browser.','Đã giữ một bản sao dữ liệu lỗi trong trình duyệt.'):'')+(bfeConflict?' '+bfeT('The open saved fill changed in another tab. Save as new to keep this draft.','Fill đã lưu thay đổi ở tab khác. Chọn Lưu thành bản mới để giữ bản nháp.'):'')+(bfeStorageError?' '+bfeT('Storage unavailable; current changes may be lost on reload.','Không thể ghi bộ nhớ; thay đổi hiện tại có thể mất khi tải lại.'):'')}
 function bfeRender(focus){
  const scroll=document.querySelector('#bfeNeck')?.scrollLeft||0,slotScroll=document.querySelector('.bfe-slots')?.scrollLeft||0;bfRender();
  const neck=document.querySelector('#bfeNeck');if(neck)neck.scrollLeft=scroll;const slots=document.querySelector('.bfe-slots');if(slots)slots.scrollLeft=slotScroll;
@@ -273,7 +312,7 @@ function bfeSave(asNew=false){
  if(!base&&bfeState.saved.length>=bfeLimit){bfeStatus(bfeT('Library full (40 fills). Delete one first.','Thư viện đầy (40 fill). Hãy xóa một fill trước.'),'#bfe-library-title');return}
  let id=base?.id;if(!id){id=1;while(bfeRecord(bfeState,id))id++}
  const key=bfeWriteFill(id,draft);if(!key){bfeWriteFailed('#bfe-save');return}
- if(base)bfeRemoveFill(base.key);
+ if(base)bfeRemoveStored(base.key);
  bfeState.activeKey=key;bfeStoreDraft();bfeSync();bfeStatus(bfeT('Fill saved on this device.','Đã lưu fill trên thiết bị này.'),'#bfe-save')
 }
 // Replace the open draft only after the person has confirmed losing unsaved work.
@@ -281,7 +320,8 @@ function bfeAdopt(draft,activeKey){
  bfStop(false);bfeState.draft=bfeCopy(draft);bfeState.activeKey=activeKey;bfeCursor=0;bfeUndoStack=[];bfeRedoStack=[];bfeStoreDraft();bfeSync()
 }
 function bfeLoad(id){
- bfeInit();if(!bfeSync())return;const item=bfeRecord(bfeState,id);if(!item)return;
+ bfeInit();const item=bfeShown(id);if(!item||!bfeSync())return;
+ if(!bfeState.saved.some(x=>x.key===item.key)){bfeLibraryConflict();return}
  if(bfeDirty()&&!confirm(bfeT('Replace the current draft with this saved fill?','Thay bản nháp hiện tại bằng fill đã lưu?')))return;
  if(!bfeSync()||!bfeState.saved.some(x=>x.key===item.key)){bfeLibraryConflict();return}
  bfeAdopt(item.draft,item.key);bfeStatus(bfeT('Loaded saved fill.','Đã mở fill đã lưu.'),'#bfe-name')
@@ -296,7 +336,7 @@ function bfeDelete(id){
  bfeInit();const item=bfeShown(id);
  if(!item||!confirm(bfeT('Delete this saved fill? The open draft stays intact.','Xóa fill đã lưu này? Bản nháp đang mở sẽ được giữ.')))return;
  if(!bfeSync()||!bfeState.saved.some(x=>x.key===item.key)){bfeLibraryConflict();return}
- if(!bfeRemoveFill(item.key)){bfeWriteFailed('#bfe-library-title');return}
+ if(!bfeRemoveStored(item.key)){bfeWriteFailed('#bfe-library-title');return}
  if(bfeState.activeKey===item.key){bfeState.activeKey=null;bfeStoreDraft()}
  bfeSync();bfeStatus(bfeT('Deleted saved fill.','Đã xóa fill đã lưu.'),'#bfe-library-title')
 }
@@ -305,7 +345,7 @@ function bfeRename(id){
  const name=bfeName(prompt(bfeT('Rename saved fill','Đổi tên fill đã lưu'),item.draft.name));if(!name)return;
  if(!bfeSync()||!bfeState.saved.some(x=>x.key===item.key)){bfeLibraryConflict();return}
  const key=bfeWriteFill(item.id,{...item.draft,name});if(!key){bfeWriteFailed('#bfe-rename-'+id);return}
- bfeRemoveFill(item.key);
+ bfeRemoveStored(item.key);
  if(bfeState.activeKey===item.key){bfeState.activeKey=key;bfeState.draft.name=name;bfeStoreDraft()}
  bfeSync();bfeStatus(bfeT('Renamed saved fill.','Đã đổi tên fill.'),'#bfe-rename-'+id)
 }
@@ -318,7 +358,7 @@ function bfeOpenDraft(i){
 function bfeDiscardDraft(i){
  bfeInit();const item=(bfeDisplayedDrafts||bfeOtherDrafts)[i];if(!item||!confirm(bfeT('Discard this unsaved draft? This cannot be undone.','Bỏ bản nháp chưa lưu này? Không thể hoàn tác.')))return;
  const text=JSON.stringify(item.draft);
- try{for(const x of bfeReadDrafts())if(x.key!==bfeDraftPrefix+bfeTab&&JSON.stringify(x.draft)===text)localStorage.removeItem(x.key)}catch{bfeStorageError=true}
+ try{for(const x of bfeReadDrafts())if(x.key!==bfeDraftPrefix+bfeTab&&JSON.stringify(x.draft)===text)bfeRemoveStored(x.key)}catch{bfeStorageError=true}
  bfeSync();bfeStatus(bfeT('Discarded unsaved draft.','Đã bỏ bản nháp chưa lưu.'),'#bfe-library-title')
 }
 function bfeMidi(v){return tuning.bass[v.s]+v.f}
