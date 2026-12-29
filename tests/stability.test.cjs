@@ -2314,3 +2314,24 @@ test('accompaniment: going back to Chord positions keeps the chords and key bein
  run("gaOpen('manual');gaPrefs.chart='| Bm7 | E9 |';page='gaccompany';gaBuild();gaPositions()");
  assert.equal(run('gpSource'),'sent');assert.equal(labels(),'Bm7,E9','not the chords picked in Chord positions');
 });
+
+test('accompaniment: a chord preview is silenced before the chord, key or shape on screen changes',()=>{
+ const changes=['gaTranspose(2)','gaTranspose(-1)',"gaSet('level','advanced')","gaSet('power',true)","gaSet('meter','3')","gaSet('pattern','rockEighths')",
+  'gaSetBeats(0,2)','gaResetBeats()','gaEdit(0)','gaResetPattern()','gaJump(0)',"gaSection('from','1')","gaSource('builder')",'gaTyped()','gaShapesChanged()'];
+ for(const change of changes){
+  const {run,ctx}=gaBoot(),stop={},status={},chart={value:'| A | D |'};
+  ctx.document.querySelector=s=>s==='#ga-stop'?stop:s==='#gaStatus'?status:s==='#ga-chart'?chart:s==='#toast'?{classList:{add(){},remove(){}}}:s==='#app'?{}:null;
+  run(`window.scrollTo=()=>{};globalThis.played=[];playNote=m=>played.push(m);audio=()=>({currentTime:0});clickSound=()=>()=>{};builderAdd(0);
+   globalThis.timers=[];setTimeout=(fn,ms)=>{const t={fn,ms};timers.push(t);return t};clearTimeout=t=>{const i=timers.indexOf(t);if(i>=0)timers.splice(i,1)}`);
+  gaBuildOn(run,"gaS.id='manual';gaPrefs.pattern='rockEighths';gaPrefs.chart='| E | C |';gaS.sel=0");
+  run('gaHearChord();globalThis.silenced=0;noteVoices.add({stop(){silenced++}})');
+  assert.ok(run('timers.filter(t=>t.ms<300).length')>0,'notes are waiting');
+  run(change);
+  run('timers.splice(0).forEach(t=>t.fn())');
+  assert.equal(run('played.length'),0,change+' cancels the pending notes');
+  assert.equal(run('silenced'),1,change+' stops what is sounding');
+  assert.equal(run('gaPreview'),null,change);
+  assert.equal(stop.disabled,true,change+' leaves Stop idle');
+  assert.equal(status.textContent,'Ready.',change);
+ }
+});

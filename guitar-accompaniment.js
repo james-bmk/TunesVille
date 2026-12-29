@@ -287,6 +287,11 @@ function gaToggle(){
  gaStart(gaState==='paused'?gaAt:gaLine.segments[Math.max(0,gaS.sel-gaLine.from)]?.start||0);
  $('.ga-content .bs-strip')?.scrollIntoView?.({block:'start'});
 }
+// A preview still sounding belongs to the chord and shape shown when it started.
+function gaEndPreview(){
+ if(gaPreview===null)return;
+ gaSilence();gaButtons();gaStatus(gsT('Ready.','Sẵn sàng.'));
+}
 // Plays the shape on screen once. Stop, leaving the page or Play cancel what is still to come.
 function gaHearChord(){
  gaSilence();gaState='stopped';gaAt=0;gaLight(null);
@@ -351,7 +356,7 @@ function gaPositions(){
 // Any change pauses first, so nothing scheduled for the old version can sound. Changes to how it is
 // played (`keep`) carry on from the same beat; changes to the chords or their timing stay paused.
 function gaApply(change,focus,keep=false){
- const playing=gaState==='playing';if(playing)gaPause();
+ const playing=gaState==='playing';if(playing)gaPause();else gaEndPreview();
  change();gaSavePrefs();gaBuild();
  if(gaState==='paused')gaAt=Math.min(gaAt,Math.max(0,gaLine.total-bsBeat));
  gaRender(focus);
@@ -415,6 +420,7 @@ function gaSection(which,value){
 }
 function gaJump(i){
  if(!Number.isInteger(i)||!gaSong?.chords[i])return;
+ gaEndPreview();
  const playing=gaState==='playing';gaSilence();gaState='stopped';
  if(i<gaLine.from||i>gaLine.to){gaS.from=0;gaS.to=null;gaBuild();}
  gaS.sel=i;const start=gaLine.segments[i-gaLine.from].start;
