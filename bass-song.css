@@ -1,0 +1,48 @@
+/* Bass Song Companion. Uses the fretboard styles from bass-fill.css. */
+.bs-content>.card,.bs-content>.bs-notice,.bs-strip{margin-bottom:10px}
+.bs-content textarea{width:100%;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.bs-row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.bs-row .btn{min-height:44px;min-width:44px}
+.bs-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
+.bs-fields .field{min-width:0;margin:0}
+.bs-bar{position:sticky;bottom:8px;z-index:5;display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px;margin:8px 0 10px}
+.bs-bar .btn{min-height:44px;min-width:76px}
+.bs-bar p{margin:0;flex:1;min-width:0}
+@media(max-width:760px){.bs-bar{bottom:calc(72px + env(safe-area-inset-bottom))}}
+@media(max-width:760px) and (max-height:500px){.bs-bar{bottom:calc(52px + env(safe-area-inset-bottom))}}
+.bs-strip{scroll-margin-top:68px;display:flex;gap:6px;overflow-x:auto;align-items:center;padding:4px 2px;overscroll-behavior-x:contain}
+.bs-section{flex:0 0 auto;font-size:11px;color:var(--muted)}
+.bs-chip{flex:0 0 auto;min-width:52px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--txt);padding:4px 8px;display:flex;flex-direction:column;align-items:center}
+.bs-chip small{font-size:10px;color:var(--muted)}
+.bs-chip.active{border:2px solid var(--accent);text-decoration:underline}
+.bs-chip.bs-outside{opacity:.45}
+.bs-now{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.bs-now>div{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:0}
+.bs-now strong{font-size:24px;line-height:1.15;overflow-wrap:anywhere}
+.bs-now>div:first-child{border-color:var(--accent)}
+.bs-now small{color:var(--muted);font-size:12px}
+.bs-neck .bf-neck{grid-template-columns:34px repeat(var(--bf-frets),minmax(38px,1fr));min-width:calc(34px + var(--bf-frets)*38px)}
+.bs-neck .bf-fret{min-height:46px;padding:2px}
+.bs-neck .bf-dot{min-width:38px;min-height:38px;padding:2px}
+.bs-neck .bf-dot strong{font-size:13px}
+.bs-ring{min-width:38px;min-height:38px;display:grid;place-content:center;border:2px dashed var(--warn);border-radius:50%;color:var(--warn);font-size:12px;line-height:1.1}
+.bs-neck .bs-target .bf-dot{box-shadow:0 0 0 2px var(--warn)}
+.bs-neck .bf-fret.playing .bf-dot{outline:3px solid var(--txt);outline-offset:2px;box-shadow:0 0 14px var(--accent)}
+.bs-beats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.bs-beat{display:flex;flex-wrap:wrap;gap:3px;align-content:flex-start;border:1px solid var(--line);border-radius:10px;padding:4px;min-width:0}
+.bs-beat.bs-fill{border-style:dashed;border-color:var(--warn)}
+.bs-count{flex:1 0 100%;font-size:11px;color:var(--muted);text-align:center}
+.bs-note{flex:1 1 0;min-width:0;min-height:44px;border:0;border-top:3px solid var(--mint);border-radius:6px;background:var(--card2);color:var(--txt);padding:2px 0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bs-note.root{border-top-color:var(--accent)}
+.bs-note.scale{border-top-color:var(--scale)}
+.bs-note.passing{border-top-color:var(--warn)}
+.bs-note small{font-size:10px;color:var(--muted)}
+.bs-note.bs-long{flex:2 1 0}
+.bs-note.playing{outline:3px solid var(--txt);background:#2c3558;box-shadow:0 0 14px var(--accent)}
+.bs-hint{margin:6px 0}
+@media(orientation:landscape) and (max-height:500px){.bs-bar{padding:2px}.bs-strip{scroll-margin-top:4px}.bs-now{margin-bottom:4px}.bs-now>div{flex-direction:row;align-items:baseline;gap:8px;padding:2px 8px}.bs-now strong{font-size:18px}.bs-neck .bf-fret{min-height:36px;padding:1px}.bs-neck .bf-dot,.bs-ring{min-width:34px;min-height:34px}.bs-neck .bf-fret-head,.bs-neck .bf-string{min-height:22px}
+ .bs-stage{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:10px;align-items:start}.bs-stage>*{grid-column:1/-1}.bs-stage>.bs-play-area{display:contents}.bs-stage .bs-neck{grid-column:1;grid-row:1/span 2}.bs-stage>.bs-now{grid-column:2;grid-row:1}.bs-now strong{white-space:nowrap}.bs-now small{font-size:11px}.bs-stage .bs-beats{grid-column:2;grid-row:2;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.bs-beat{padding:2px}.bs-note{min-height:34px}.bs-note small{line-height:1}}
+@media(min-width:900px),(orientation:landscape) and (max-height:500px){
+ .bs-play-area{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
+ .bs-play-area .bs-beats{margin-top:0}
+}

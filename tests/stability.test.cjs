@@ -718,7 +718,7 @@ test('three instrument workspaces preset the instrument in every shared module',
   const bar=app.innerHTML.slice(app.innerHTML.indexOf('class="mobilebar"'));
   assert.deepEqual([...bar.matchAll(/data-workspace="(\w+)"/g)].map(m=>m[1]),['bass','piano','guitar']);
  }
- assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','songs','builder','theory','ear'],guitar:['fretboard','gchords','caged','solo','songs','builder','theory','ear']}));
+ assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['bassplay','fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','songs','builder','theory','ear'],guitar:['fretboard','gchords','caged','solo','songs','builder','theory','ear']}));
 });
 test('previous routes and cross-module links keep working and follow the instrument; the logo returns Home',()=>{
  const {run,app}=boot();
@@ -1086,4 +1086,92 @@ test('Bass descriptions say what the examples really are, in both languages',()=
  run('bf.late=true');assert.match(run('bfPage()'),/Short fill:/);
  run("uiLang='vi'");assert.match(run('bfPage()'),/Fill ngắn:/);
  run("bfg.view='guide'");assert.match(run('bfgPage()'),/không phải groove/);
+});
+const bsBoot=(seed={})=>{const b=boot(seed);b.run("render=()=>{}");return b;};
+const bsType=(run,chart,extra={})=>run(`bsPrefs=bsCleanPrefs(${JSON.stringify({source:'manual',chart,...extra})});bsS={id:'manual',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0};bsBuild();0`);
+test('Bass play-along plays correct, reachable notes for every root, slash bass and next target',()=>{
+ const {run}=bsBoot();
+ const count=run(`(()=>{let n=0;for(const meter of bsMeters)for(const groove of Object.keys(bsGrooves))for(const fillStyle of Object.keys(bsFillStyles))for(let pc=0;pc<12;pc++){
+   const r=songNames[pc],next=songNames[(pc+5)%12],third=songNames[(pc+4)%12];
+   bsPrefs=bsCleanPrefs({source:'manual',chart:'| '+r+' | '+next+'m7 | '+r+'/'+third+' | '+r+'dim7 '+next+'sus4 |',meter,groove,fill:true,fillStyle,fillBeats:4});bsS={id:'manual',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0};
+   const line=bsBuild();
+   for(const e of line.events){if(e.s<0||e.s>3||e.f<0||e.f>20||tuning.bass[e.s]+e.f!==e.midi||e.midi%12!==e.pc)throw Error('position '+r+groove);if(e.len<=0)throw Error('length');n++;}
+   for(const seg of line.segments){const c=bsSong.chords[seg.chord].c,own=line.events.slice(seg.first,seg.first+seg.count),nextChord=bsSong.chords[seg.next].c;
+    if(own[0].pc!==c.bass||own[0].at!==seg.start)throw Error('downbeat '+c.label);
+    if(seg.target.pc!==nextChord.bass||tuning.bass[seg.target.s]+seg.target.f!==seg.target.midi)throw Error('target '+c.label);
+    for(const e of own){if(e.at<seg.start||e.at+e.len>seg.start+seg.ticks)throw Error('boundary '+c.label);if(!e.fill&&!c.pcs.includes(e.pc)&&e.pc!==c.bass)throw Error('groove tone '+c.label+' '+e.name);if(e.fill&&e.at<seg.start+12)throw Error('fill took beat 1');}}
+  }return n;})()`);
+ assert.ok(count>20000,count+' notes');
+});
+test('Bass grooves differ in rhythm and shuffle is long then short',()=>{
+ const {run}=bsBoot();
+ const rhythm=g=>{bsType(run,'| C |',{groove:g});return run('JSON.stringify(bsLine.events.map(e=>[e.at,e.len]))');};
+ assert.equal(rhythm('root5'),'[[0,12],[12,12],[24,12],[36,12]]');
+ assert.equal(rhythm('rock'),JSON.stringify([0,6,12,18,24,30,36,42].map(at=>[at,6])));
+ assert.equal(rhythm('shuffle'),'[[0,8],[8,4],[12,8],[20,4],[24,8],[32,4],[36,8],[44,4]]');
+ bsType(run,'| C |',{groove:'shuffle'});assert.equal(run("bsLine.events.map(e=>e.name).join()"),'C,C,E,E,G,G,C,C');
+ bsType(run,'| C |',{groove:'root5'});assert.equal(run("bsLine.events.map(e=>e.name).join()"),'C,G,C,G');
+ bsType(run,'| C F |',{groove:'shuffle'});assert.equal(run('JSON.stringify(bsLine.segments.map(s=>[s.start,s.ticks]))'),'[[0,24],[24,24]]');
+ bsType(run,'| C |',{groove:'shuffle',meter:6});assert.equal(run('bsLine.groove'),'root5');assert.match(run('bsPage()'),/Shuffle is not offered/);
+});
+test('Bass fills are optional, land before a new chord and keep the groove in front',()=>{
+ const {run}=bsBoot();
+ bsType(run,'| C | F | F |');assert.equal(run('bsLine.events.some(e=>e.fill)'),false);
+ bsType(run,'| C | F | F |',{fill:true,loop:false});
+ assert.equal(run('bsLine.segments[0].fillFrom'),24);assert.equal(run('JSON.stringify(bsLine.events.slice(0,4).map(e=>[e.at,e.fill]))'),'[[0,false],[12,false],[24,true],[36,true]]');
+ assert.equal(run('bsLine.segments[1].fillFrom'),null,'no fill into the same chord');assert.equal(run('bsLine.segments[2].fillFrom'),null,'no fill at the end');
+ bsType(run,'| C | F |',{fill:true,fillBeats:4,meter:3});assert.equal(run('bsLine.segments[0].fillFrom'),12);
+});
+test('Bass timing keeps known lengths, marks estimates and keeps edits after transposing',()=>{
+ const song={id:'w',title:'Test waltz',key:'C',bpm:96,beats:3,chart:'[Verse]\n| C | G/B |\n| Am F |\n[Chorus]\nDm G'};
+ const {run,storage}=bsBoot({'fretlab-songbook-v1':JSON.stringify([song])});
+ const state=()=>run('JSON.stringify(bsSong.chords.map(c=>[c.label,c.beats,c.known]))');
+ run("bsOpen('song:w');bsBuild();0");
+ assert.equal(state(),'[["C",3,true],["G/B",3,true],["Am",2,false],["F",1,false],["Dm",3,false],["G",3,false]]');
+ assert.equal(run('bsSong.bpm'),96);assert.equal(run('bsSong.meter'),3);
+ const before=storage.size;run('bsBuild();bsPage();0');assert.equal(storage.size,before,'reading never writes');
+ run('bsSetBeats(4,1.5)');assert.equal(run('bsSong.chords[4].beats'),1.5);
+ run('bsTranspose(2)');assert.equal(state(),'[["D",3,true],["A/C♯",3,true],["Bm",2,false],["G",1,false],["Em",1.5,true],["A",3,false]]');
+ assert.equal(run('bsSong.key'),2);assert.equal(JSON.parse(storage.get('fretlab-song-transpose-v1-w')).t,2);assert.equal(storage.get('fretlab-songbook-v1'),JSON.stringify([song]));
+ run('bsSet("bpm",70)');assert.equal(run('JSON.stringify([bsSong.bpm,bsSong.chords[4].beats])'),'[70,1.5]','tempo and lengths are kept together');
+ run('bsS.bpm=null;bsBuild();0');assert.equal(run('bsSong.bpm'),70);
+ run('bsResetBeats()');assert.equal(run('bsSong.chords[4].beats'),3);
+ run("builder={...builderDefault,bpm:120,beats:2,items:[{degree:0},{chord:'G/B'}]};bsOpen('builder');bsBuild();0");
+ assert.equal(state(),'[["C",2,true],["G/B",2,true]]');assert.equal(run('bsSong.bpm'),120);
+});
+test('Bass play-along storage survives hostile and damaged values without overwriting them',()=>{
+ const seed={'fretlab-bass-song-prefs-v1':'{"source":"song:<img>","chart":"<img src=x onerror=alert(1)>","meter":99,"groove":"__proto__","fillBeats":"9","position":-1,"loop":"yes"}','fretlab-bass-song-v1-manual':'{"v":1,"beats":null'};
+ const {run,storage}=bsBoot(seed);
+ assert.equal(run('JSON.stringify([bsPrefs.meter,bsPrefs.groove,bsPrefs.fillBeats,bsPrefs.position,bsPrefs.loop])'),'[4,"root5",2,3,true]');
+ let html=run('bsPage()');assert.doesNotMatch(html,/<img/);assert.match(html,/no longer in your songbook/);
+ run("bsS.id='manual';bsBuild();0");html=run('bsPage()');assert.doesNotMatch(html,/<img/);
+ for(const [k,v] of Object.entries(seed))assert.equal(storage.get(k),v);
+ for(const source of ['constructor','__proto__',{},7])assert.equal(run(`bsCleanPrefs({source:${JSON.stringify(source)}}).source`),'song:city');
+ run("uiLang='vi'");assert.match(run('bsPage()'),/Chưa có hợp âm nào/);
+ run("bsPrefs.chart='| C | H7x |';bsBuild();0");assert.match(run('bsPage()'),/Hãy sửa các hợp âm này[^<]*H7x/);
+});
+test('Bass play-along schedules on the audio clock, loops a selection and cleans up',()=>{
+ const {run,ctx}=bsBoot();
+ const sounds=[],timers=new Set();let now=10,id=0,stopped=0;
+ ctx.setTimeout=()=>{timers.add(++id);return id};ctx.clearTimeout=t=>timers.delete(t);
+ ctx.audio=()=>({get currentTime(){return now}});ctx.bfSound=(m,d,when)=>sounds.push(['note',when]);ctx.clickSound=(accent,when)=>{sounds.push([accent?'accent':'click',when]);return ()=>stopped++};
+ bsType(run,'| C | F | G | C |',{countIn:true,click:true,loop:true});run('bsS.from=1;bsS.to=2;bsSong.bpm=120;bsLine=bsPlan(bsSong,bsOptions());page="bassplay";bsStart()');
+ assert.equal(timers.size,1);run('bsStart()');run('bsToggle();bsToggle()');assert.equal(timers.size,1,'never two timers');
+ sounds.length=0;run('bsStop();bsStart()');
+ while(now<10+20){now+=.025;timers.clear();run('bsPump()');}
+ const notes=sounds.filter(s=>s[0]==='note').map(s=>s[1]),gaps=notes.slice(1).map((t,i)=>t-notes[i]);
+ assert.ok(notes.length>25,'loops past one pass');assert.ok(gaps.every(g=>Math.abs(g-.5)<1e-9),'no drift or gap at the loop point');
+ assert.ok(Math.abs(notes[0]-(10.08+4*.5))<1e-9,'starts after a one-bar count-in');
+ assert.equal(run('bsLine.total'),96);
+ run('bsPause()');assert.equal(run('bsState'),'paused');assert.equal(timers.size,0);assert.equal(run('bsAt%12'),0);assert.ok(stopped>0);
+ run('bsStart(bsAt)');run("go('songs')");assert.equal(run('bsState'),'stopped');assert.equal(timers.size,0);
+ run('page="bassplay";bsPrefs.loop=false;bsBuild();bsStart()');now+=60;timers.clear();run('bsPump()');assert.equal(run('bsState'),'stopped');
+});
+test('Songs and Progressions open the bass play-along with their settings',()=>{
+ const {run,ctx}=bsBoot({'fretlab-songbook-v1':JSON.stringify([{id:'a',title:'One',key:'G',bpm:100,beats:4,chart:'| G | D |'}])});
+ ctx.scrollY=0;run("page='songs';openSong('a');transposeSong(2);songBpm=70;0");
+ assert.match(run('songDetailPage()'),/bsFromSong\(\)/);
+ run('bsFromSong();bsBuild();0');assert.equal(run('page'),'bassplay');
+ assert.equal(run('JSON.stringify([bsSong.id,bsSong.bpm,bsSong.chords.map(c=>c.label)])'),'["song:a",70,["A","E"]]');
+ assert.match(run('builderPage()'),/bsFromBuilder\(\)/);run('bsFromBuilder();bsBuild();0');assert.equal(run('bsSong.id'),'builder');
 });
