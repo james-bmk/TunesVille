@@ -1,6 +1,70 @@
 'use strict';
 // UI-only bilingual labels. Song lyrics, names, chord symbols and editable values are never translated.
-const viEntries=`Home|Trang chủ
+const viEntries=`Low E string|Dây Mi trầm
+High E string|Dây Mi cao
+A string|Dây A
+D string|Dây D
+G string|Dây G
+B string|Dây B
+E string|Dây E
+Workspace|Không gian luyện tập
+Instruments|Nhạc cụ
+TunesVille Home|Trang chủ TunesVille
+Music Studio|Phòng nhạc
+Keyboard|Bàn phím
+Progressions|Vòng hợp âm
+Guitar tools|Công cụ guitar
+Bass tools|Công cụ bass
+Piano tools|Công cụ piano
+TunesVille shows where notes and chords are on your instrument, how to play them and what they sound like.|TunesVille cho bạn thấy nốt và hợp âm nằm ở đâu trên nhạc cụ, cách chơi và âm thanh của chúng.
+Choose your instrument|Chọn nhạc cụ
+Or start with a goal|Hoặc bắt đầu từ một mục tiêu
+Fretboard, bass fills and songs.|Cần đàn, bass fill và bài hát.
+Keyboard, chords and two-hand playing.|Bàn phím, hợp âm và chơi hai tay.
+Fretboard, chords and songs.|Cần đàn, hợp âm và bài hát.
+Find a note on the neck|Tìm một nốt trên cần đàn
+Learn a chord on piano|Học một hợp âm trên piano
+Lead into the next chord on bass|Dẫn sang hợp âm kế tiếp bằng bass
+See which chords work together|Xem hợp âm nào hợp nhau
+Recognise notes by ear|Nhận ra nốt bằng tai
+Find notes on four strings and lead one chord into the next.|Tìm nốt trên bốn dây và dẫn hợp âm này sang hợp âm kia.
+See keys, play chords with both hands and move smoothly between them.|Xem phím đàn, chơi hợp âm bằng hai tay và chuyển hợp âm thật mượt.
+Find notes on six strings and practise the chords in your songs.|Tìm nốt trên sáu dây và tập các hợp âm trong bài hát.
+Play and learn|Chơi và học
+Songs and listening|Bài hát và luyện nghe
+Find notes and follow one scale shape at a time.|Tìm nốt và đi theo từng hình âm giai.
+See which keys make a scale or chord.|Xem phím nào tạo nên âm giai hoặc hợp âm.
+Play chords, change between them and use both hands.|Chơi hợp âm, chuyển hợp âm và dùng cả hai tay.
+Open a chord sheet and see how to play each chord.|Mở bảng hợp âm và xem cách chơi từng hợp âm.
+Choose chords, listen to the loop and save it.|Chọn hợp âm, nghe vòng lặp và lưu lại.
+Learn short bass runs that lead into the next chord.|Học các câu bass ngắn dẫn sang hợp âm kế tiếp.
+Find out which notes and chords work together.|Tìm hiểu nốt và hợp âm nào hợp nhau.
+Listen, answer and train your ear.|Nghe, trả lời và rèn tai.
+Pick a key and a scale, then play the numbered notes.|Chọn tông và âm giai, rồi chơi các nốt được đánh số.
+Swipe sideways for more frets|Vuốt ngang để xem thêm ngăn đàn
+Root (square)|Nốt gốc (hình vuông)
+Shape notes (numbered)|Nốt trong hình (có số)
+Why this shape?|Vì sao có hình này?
+Play order and tab|Thứ tự chơi và tab
+More settings|Tùy chỉnh thêm
+Press Listen, then pick what you heard. Repeat as often as you like.|Bấm Nghe, rồi chọn điều bạn nghe được. Nghe lại bao nhiêu lần tùy thích.
+You’ll hear two notes. An interval is the distance between them.|Bạn sẽ nghe hai nốt. Quãng là khoảng cách giữa chúng.
+▶ Listen|▶ Nghe
+✓ Correct!|✓ Chính xác!
+These notes are one octave apart: the same note, higher.|Hai nốt cách nhau một quãng tám: cùng một nốt, cao hơn.
+Reference sounds and settings|Âm mẫu và tùy chỉnh
+Pick what to show, then play the highlighted keys.|Chọn nội dung cần xem, rồi chơi các phím được tô sáng.
+Why these keys?|Vì sao là các phím này?
+Tap a chord to add it to your progression.|Chạm vào hợp âm để thêm vào vòng.
+Tap chords to build a loop, then press play.|Chạm hợp âm để tạo vòng lặp, rồi bấm phát.
+Common progressions|Vòng hợp âm phổ biến
+Customize scale and chords|Tùy chỉnh âm giai và hợp âm
+Scale chords follow changes to key and mode. Custom chords stay as written. Roman numerals show a chord's place in the scale.|Hợp âm theo âm giai sẽ đổi theo tông và mode. Hợp âm tự nhập giữ nguyên. Số La Mã cho biết vị trí hợp âm trong âm giai.
+Open a song, then tap a chord to see how to play it.|Mở một bài hát, rồi chạm vào hợp âm để xem cách chơi.
+Import and backup|Nhập và sao lưu
+Songs you add are stored in this browser; TunesVille does not fetch licensed lyrics or recordings.|Bài hát bạn thêm được lưu trong trình duyệt này; TunesVille không tải lời bài hát hay bản thu có bản quyền.
+Playback settings|Tùy chỉnh phát
+Home|Trang chủ
 Bass Fill Builder|Tạo bass fill
 Piano Companion|Trợ lý Piano
 Companion|Trợ lý
@@ -16,8 +80,8 @@ Your studio|Góc âm nhạc
 Music studio|Không gian âm nhạc
 Studio /|Studio /
 Understand what you play.|Hiểu rõ những gì bạn đang chơi.
-FretLab is an interactive music companion for guitar, bass and piano. It helps you connect music theory to your instrument by showing you where notes, scales and chords are, how to play them, and what they sound like.|FretLab là công cụ tương tác giúp bạn học guitar, bass và piano. Kết nối nhạc lý với thực hành bằng cách xem vị trí nốt, âm giai, hợp âm, cách chơi và lắng nghe âm thanh của chúng.
-Use FretLab when you are learning a new scale, stuck on a chord in a song, or working on your listening skills. Pick up your instrument and choose the tool that matches what you want to practise today.|Sử dụng FretLab khi học một âm giai mới, gặp hợp âm chưa biết trong bài hát hoặc muốn rèn luyện tai nghe. Hãy cầm nhạc cụ lên và chọn công cụ phù hợp với mục tiêu hôm nay.
+TunesVille is an interactive music companion for guitar, bass and piano. It helps you connect music theory to your instrument by showing you where notes, scales and chords are, how to play them, and what they sound like.|TunesVille là công cụ tương tác giúp bạn học guitar, bass và piano. Kết nối nhạc lý với thực hành bằng cách xem vị trí nốt, âm giai, hợp âm, cách chơi và lắng nghe âm thanh của chúng.
+Use TunesVille when you are learning a new scale, stuck on a chord in a song, or working on your listening skills. Pick up your instrument and choose the tool that matches what you want to practise today.|Sử dụng TunesVille khi học một âm giai mới, gặp hợp âm chưa biết trong bài hát hoặc muốn rèn luyện tai nghe. Hãy cầm nhạc cụ lên và chọn công cụ phù hợp với mục tiêu hôm nay.
 What do you want to work on?|Bạn muốn luyện tập điều gì?
 Interactive fretboard|Cần đàn tương tác
 Interactive piano|Piano tương tác
@@ -27,7 +91,6 @@ See which keys make up a scale or chord, explore different chord positions and h
 Add a chord sheet or import a supported song. Tap any chord for a guitar, bass or piano guide.|Thêm bảng hợp âm hoặc nhập bài hát được hỗ trợ. Chạm vào hợp âm để xem hướng dẫn cho guitar, bass hoặc piano.
 Improve your musical ear by identifying intervals and open strings in listening quizzes.|Rèn tai nghe bằng bài tập nhận biết quãng và dây buông.
 SCALE EXPLORER|KHÁM PHÁ ÂM GIAI
-Choose a scale, then tap any gold root note to move the shape to that position.|Chọn âm giai, rồi chạm vào bất kỳ nốt gốc màu vàng nào để chuyển hình âm giai đến vị trí đó.
 Instrument|Nhạc cụ
 Key / root note|Tông / nốt gốc
 Scale / mode|Âm giai / điệu thức
@@ -82,7 +145,7 @@ How to memorize it|Cách ghi nhớ
 Find the starting root on your instrument. Play slowly from note 1 to the last note.|Tìm nốt gốc trên đàn. Chơi chậm từ nốt 1 đến nốt cuối.
 Repeat the same sequence backward. Keep your hand relaxed and shift when a fret is out of reach.|Chơi ngược lại cùng thứ tự đó. Thả lỏng tay và dịch chuyển khi ngăn đàn ngoài tầm với.
 Change the key. The same relative fret pattern moves with the root as long as it fits the neck.|Đổi tông. Hình tương đối giữa các ngăn vẫn giữ nguyên khi chuyển nốt gốc nếu còn đủ vị trí trên cần.
-Tap another gold root to move the shape, or play the numbered notes in order.|Chạm nốt gốc vàng khác để dịch chuyển hình, hoặc chơi các nốt theo số thứ tự.
+Tap any highlighted root to move the shape.|Chạm nốt gốc được tô sáng bất kỳ để chuyển hình.
 Great work! You played the complete shape.|Tốt lắm! Bạn đã chơi hết hình âm giai.
 Chromatic scale|Âm giai nửa cung
 Ionian mode|Điệu thức Ionian
@@ -190,7 +253,7 @@ My songs|Bài hát của tôi
 My song|Bài hát của tôi
 Custom|Tự thêm
 Learn the songs you love|Học những bài hát bạn thích
-Paste your own chord chart or a chord-only progression. Songs you add are stored in this browser; FretLab does not fetch licensed lyrics or recordings.|Dán bảng hợp âm hoặc vòng hợp âm riêng. Bài đã thêm lưu trong trình duyệt này; FretLab không lấy lời bài hát hay bản thu có bản quyền.
+Paste your own chord chart or a chord-only progression. Songs you add are stored in this browser; TunesVille does not fetch licensed lyrics or recordings.|Dán bảng hợp âm hoặc vòng hợp âm riêng. Bài đã thêm lưu trong trình duyệt này; TunesVille không lấy lời bài hát hay bản thu có bản quyền.
 Create a chord sheet|Tạo bảng hợp âm
 No matching songs|Không tìm thấy bài phù hợp
 Try a different title, or add your own chord sheet.|Thử tên khác hoặc tự thêm bảng hợp âm.
@@ -352,7 +415,7 @@ ChordPro, MusicXML and plain text|ChordPro, MusicXML và văn bản
 CC BY-NC 4.0 dataset|Bộ dữ liệu CC BY-NC 4.0
 · For non-commercial practice. Timing is not supplied by the dataset.|· Dùng luyện tập phi thương mại. Bộ dữ liệu không cung cấp nhịp chuyển.
 (CC BY-NC 4.0). Chord order only; check rhythm, section lengths, key and tempo before practice.|(CC BY-NC 4.0). Chỉ có thứ tự hợp âm; kiểm tra nhịp, độ dài đoạn, tông và tốc độ trước khi tập.
-FretLab original exercise|Bài tập gốc FretLab
+TunesVille original exercise|Bài tập gốc TunesVille
 My songbook|Sổ bài hát của tôi
 Piano mode|Chế độ piano
 Fretboard instrument|Nhạc cụ trên cần đàn
@@ -425,11 +488,22 @@ function viTranslate(s){
  [/^Try again: (.+) is the next key\.$/,'Thử lại: phím tiếp theo là $1.'],
  [/^Try the highlighted note\. (.+)$/,'Hãy thử nốt được tô sáng. $1'],
  [/^(Root position|[1-4](?:st|nd|rd|th) inversion) · (.+) lowest$/,(_,a,b)=>(viDict.get(a)||a)+' · '+b+' thấp nhất'],
- [/^Frets (.+) · Tap a gold root to move shape$/,'Ngăn $1 · Chạm nốt gốc vàng để chuyển hình'],
- [/^Fret (.+) · Tap a gold root to move shape$/,'Ngăn $1 · Chạm nốt gốc vàng để chuyển hình'],
+ [/^Frets (.+) · Tap a highlighted root to move shape$/,'Ngăn $1 · Chạm nốt gốc tô sáng để chuyển hình'],
+ [/^Fret (.+) · Tap a highlighted root to move shape$/,'Ngăn $1 · Chạm nốt gốc tô sáng để chuyển hình'],
  [/^(.+) · Song guide$/,'$1 · Hướng dẫn bài hát'],
  [/^Frets (.+)$/,'Ngăn $1'],[/^Fret (.+)$/,'Ngăn $1']
  ];
+ rules.unshift(
+ [/^The root is the note the scale is named after\. This shape runs one octave (up|down), from (.+) to (.+)\.$/,(_,d,a,b)=>'Nốt gốc là nốt đặt tên cho âm giai. Hình này đi '+(d==='up'?'lên':'xuống')+' một quãng tám, từ '+a+' đến '+b+'.'],
+ [/^(Adapted to this position|Three-note-per-string pattern|Compact movable pattern)\. Tap a tile to listen\.$/,(_,a)=>(viDict.get(a)||a)+'. Chạm một ô để nghe.'],
+ [/^Tap any (.+) to move the (scale|chord) to that octave\.$/,(_,a,b)=>'Chạm phím '+a+' bất kỳ để chuyển '+(b==='scale'?'âm giai':'hợp âm')+' sang quãng tám đó.'],
+ [/^The white keys use A S D F G H J K and black keys use W E T Y U, starting from (C\d)\. The shortcut letters are shown on the keys\. Sound is synthesized locally in your browser\.$/,'Phím trắng dùng A S D F G H J K, phím đen dùng W E T Y U, bắt đầu từ $1. Chữ phím tắt hiện trên phím đàn. Âm thanh được tổng hợp ngay trong trình duyệt.'],
+ [/^Sing the notes back to yourself\. A perfect fifth spans seven semitones; an octave is twelve\.$/,'Hãy hát lại các nốt. Quãng 5 đúng dài bảy nửa cung; quãng tám dài mười hai.'],
+ [/^(\d+) correct out of (\d+) attempts$/,'Đúng $1 trên $2 lượt'],
+ [/^✕ The correct answer is (.+)\.$/,(_,a)=>'✕ Đáp án đúng là '+(viDict.get(a)||a)+'.'],
+ [/^Count (\d+) semitones up from the first note\. One semitone is the next key or fret\.$/,'Đếm lên $1 nửa cung từ nốt đầu. Một nửa cung là phím hoặc ngăn kế bên.'],
+ [/^Start: (.+) · Fret (\d+)$/,(_,a,b)=>'Bắt đầu: '+(viDict.get(a)||a)+' · Ngăn '+b]
+ );
  for(const [re,replace] of rules){if(re.test(v)){v=v.replace(re,replace);break}}
  // Composite captions preserve technical note names and scale identifiers.
  if(v===t&&t.includes(' · One octave ')){

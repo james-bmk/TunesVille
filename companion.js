@@ -193,7 +193,12 @@ function cpIdentify(midis){
 function cpBtn(label,fn,on=false,extra='',key=fn){return '<button type="button" class="cp-opt'+(on?' selected':'')+'" data-cp="'+escapeHTML(key)+'" aria-pressed="'+on+'" onclick="'+fn+'" '+extra+'>'+label+'</button>';}
 function cpAct(label,fn,kind='',extra=''){return button(label,fn,kind,'data-cp="'+escapeHTML(fn)+'" '+extra);}
 function cpRootPicker(selected,fn){return '<div class="cp-label">'+cpT('Root note','Nốt gốc')+'</div><div class="cp-roots">'+songNames.map((n,i)=>cpBtn(n,fn+'('+i+')',selected===i)).join('')+'</div>';}
-function cpQualityPicker(pc,selected,fn){return cpGroups.map(([en,vi,list])=>'<div class="cp-label">'+cpT(en,vi)+'</div><div class="cp-row">'+list.map(q=>cpBtn(escapeHTML(cpChord(pc,q).label),fn+"('"+q+"')",selected===q,'title="'+escapeHTML(cpQName(q))+'"')).join('')+'</div>').join('');}
+const cpCommon=['','m','7','maj7','m7','sus4'];
+function cpQualityPicker(pc,selected,fn){
+ const option=q=>cpBtn(escapeHTML(cpChord(pc,q).label),fn+"('"+q+"')",selected===q,'title="'+escapeHTML(cpQName(q))+'"');
+ return '<div class="cp-label">'+cpT('Chord type','Loại hợp âm')+'</div><div class="cp-row">'+(cpCommon.includes(selected)?cpCommon:[...cpCommon,selected]).map(option).join('')+'</div>'+
+ fold('cp-quality',cpT('More chord types','Thêm loại hợp âm'),cpGroups.map(([en,vi,list])=>'<div class="cp-label">'+cpT(en,vi)+'</div><div class="cp-row">'+list.map(option).join('')+'</div>').join(''));
+}
 // marks: midi -> {cls, top, name, sub}
 function cpKeyboard(marks,press,lo,hi){
  const all=[...marks.keys()];
@@ -226,13 +231,14 @@ function cpListen(notes){return '<div class="cp-row cp-actions">'+cpAct(cpT('Pla
 const cpInvLabel=l=>uiLang==='vi'?l.replace('Root position','Thế gốc').replace(/(\d)(st|nd|rd|th) inversion/,'Đảo $1').replace('Inversion','Đảo').replace('Form','Dạng'):l;
 function cpVoicingView(){
  const {c,list,voicing,hands}=cpCurrentVoicing(),type=cpVoicingTypes[cpType],notes=voicing.notes;
- return '<section class="card cp-panel">'+cpRootPicker(cpRoot,'cpSetRoot')+cpQualityPicker(cpRoot,cpQuality,'cpSetQuality')+
- '<div class="cp-label">'+cpT('Voicing (how the notes are arranged)','Thế bấm (cách sắp xếp nốt)')+'</div><div class="cp-row">'+Object.entries(cpVoicingTypes).map(([k,v])=>cpBtn(cpT(v[0],v[1]),"cpSetType('"+k+"')",cpType===k,cpInversions(c,k).length?'':'disabled')).join('')+'</div>'+
+ return '<section class="card cp-panel">'+cpRootPicker(cpRoot,'cpSetRoot')+cpQualityPicker(cpRoot,cpQuality,'cpSetQuality')+'</section>'+
+ '<section class="card section cp-panel"><h2>'+escapeHTML(c.label)+' · '+escapeHTML(cpQName(c.q))+'</h2>'+
+ cpOmitted(c,notes)+cpKeyboard(cpMarks(c,hands),'cpKey')+cpListen(notes)+cpLegend()+cpHandList(c,hands)+
+ fold('cp-why',cpT('Why these notes?','Vì sao là các nốt này?'),'<p>'+cpT(type[2],type[3])+' '+cpT('Formula: ','Công thức: ')+c.labels.join(' – ')+cpT(' (numbers count scale steps above the root).',' (số là bậc tính từ nốt gốc).')+
+ (c.q==='11'?' '+cpT('The 3rd is left out because it clashes with the 11th.','Bỏ quãng 3 vì nó chỏi với quãng 11.'):/13/.test(c.q)?' '+cpT('The 11th is usually left out of 13th chords.','Hợp âm 13 thường bỏ quãng 11.'):'')+'</p>')+
+ fold('cp-voicing',cpT('Advanced options','Tùy chọn nâng cao'),'<div class="cp-label">'+cpT('Voicing (how the notes are arranged)','Thế bấm (cách sắp xếp nốt)')+'</div><div class="cp-row">'+Object.entries(cpVoicingTypes).map(([k,v])=>cpBtn(cpT(v[0],v[1]),"cpSetType('"+k+"')",cpType===k,cpInversions(c,k).length?'':'disabled')).join('')+'</div>'+
  (list.length>1?'<div class="cp-label">'+cpT('Inversion (which note is lowest)','Đảo (nốt nào thấp nhất)')+'</div><div class="cp-row">'+list.map((v,i)=>cpBtn(escapeHTML(cpInvLabel(v.label)),'cpSetInv('+i+')',cpInv===i)).join('')+'</div>':'')+
- '<div class="cp-label">'+cpT('Octave (4 starts at middle C)','Quãng tám (4 bắt đầu từ Đô giữa)')+'</div><div class="cp-row">'+[2,3,4,5].map(o=>cpBtn(String(o),'cpSetOct('+o+')',cpOct===o)).join('')+'</div></section>'+
- '<section class="card section cp-panel"><h2>'+escapeHTML(c.label)+' · '+escapeHTML(cpQName(c.q))+'</h2><p>'+cpT(type[2],type[3])+' '+cpT('Formula: ','Công thức: ')+c.labels.join(' – ')+cpT(' (numbers count scale steps above the root).',' (số là bậc tính từ nốt gốc).')+
- (c.q==='11'?' '+cpT('The 3rd is left out because it clashes with the 11th.','Bỏ quãng 3 vì nó chỏi với quãng 11.'):/13/.test(c.q)?' '+cpT('The 11th is usually left out of 13th chords.','Hợp âm 13 thường bỏ quãng 11.'):'')+'</p>'+
- cpOmitted(c,notes)+cpKeyboard(cpMarks(c,hands),'cpKey')+cpLegend()+cpHandList(c,hands)+cpListen(notes)+'</section>';
+ '<div class="cp-label">'+cpT('Octave (4 starts at middle C)','Quãng tám (4 bắt đầu từ Đô giữa)')+'</div><div class="cp-row">'+[2,3,4,5].map(o=>cpBtn(String(o),'cpSetOct('+o+')',cpOct===o)).join('')+'</div>')+'</section>';
 }
 function cpLegend(){return '<p class="small cp-scroll-hint">'+cpT('Swipe the keyboard sideways to see both hands.','Vuốt ngang bàn phím để xem cả hai tay.')+'</p><div class="cp-legend"><span><i class="cp-lh"></i>'+cpT('Left hand','Tay trái')+'</span><span><i class="cp-rh"></i>'+cpT('Right hand','Tay phải')+'</span><span>'+cpT('White outline = root · circle = finger (1 is the thumb)','Viền trắng = nốt gốc · số tròn = ngón (1 là ngón cái)')+'</span></div>';}
 function cpLeadView(){
@@ -241,9 +247,9 @@ function cpLeadView(){
  const styles=[['full',cpT('Full chord','Đủ nốt')],['shell',cpT('Shell (3rd + 7th)','Khung (quãng 3 + 7)')],['rootless',cpT('Rootless','Không nốt gốc')]];
  let h='<section class="card cp-panel"><h2>'+cpT('Your chord sequence','Vòng hợp âm của bạn')+'</h2><div class="cp-seq">'+cpSeq.map((s,i)=>{const c=cpChord(s.pc,s.q);return '<div class="cp-slot'+(i===cpStep?' selected':'')+'">'+cpBtn('<b>'+escapeHTML(c.label)+'</b>'+(cpHasStyle(c,cpStyle)?'':'<small>'+cpT('full chord','đủ nốt')+'</small>'),'cpSetStep('+i+')',i===cpStep)+'<div><button type="button" data-cp="left'+i+'" onclick="cpMove('+i+',-1)" '+(i?'':'disabled')+' aria-label="'+cpT('Move earlier','Chuyển lên trước')+'">‹</button><button type="button" data-cp="del'+i+'" onclick="cpRemove('+i+')" aria-label="'+cpT('Remove chord','Xóa hợp âm')+'">×</button><button type="button" data-cp="right'+i+'" onclick="cpMove('+i+',1)" '+(i<cpSeq.length-1?'':'disabled')+' aria-label="'+cpT('Move later','Chuyển ra sau')+'">›</button></div></div>';}).join('')+(cpSeq.length?'':'<p>'+cpT('Add a chord below to begin.','Thêm hợp âm bên dưới để bắt đầu.')+'</p>')+'</div>'+
  '<details class="cp-add" '+(cpSeq.length<2?'open':'')+' data-cp-details><summary data-cp="add">'+cpT('Add a chord','Thêm hợp âm')+' ('+cpSeq.length+'/12)</summary>'+cpRootPicker(cpRoot,'cpSetRoot')+cpQualityPicker(cpRoot,cpQuality,'cpSetQuality')+'<div class="cp-row cp-actions">'+cpAct('+ '+cpT('Add ','Thêm ')+escapeHTML(cpChord(cpRoot,cpQuality).label),'cpAdd()','',cpSeq.length>=12?'disabled':'')+'</div></details>'+
- '<div class="cp-label">'+cpT('Right-hand notes','Nốt tay phải')+'</div><div class="cp-row">'+styles.map(([v,n])=>cpBtn(n,"cpSetStyle('"+v+"')",cpStyle===v,usable(v)?'':'disabled')).join('')+'</div>'+
- (styles.some(([v])=>!usable(v))?'<p class="small">'+cpT('Shell needs a chord with a 3rd (or suspension) and a 7th or 6th. Rootless needs a 7th. Greyed options fit no chord in this sequence.','Thế khung cần hợp âm có quãng 3 (hoặc nốt treo) và quãng 7 hoặc 6. Thế không nốt gốc cần quãng 7. Lựa chọn bị mờ không hợp với hợp âm nào trong vòng.')+'</p>':'')+
- '<div class="cp-label">'+cpT('Examples','Ví dụ')+'</div><div class="cp-row">'+cpAct('ii–V–I (C)',"cpPreset('251')",'ghost')+cpAct('I–V–vi–IV (C)',"cpPreset('1564')",'ghost')+cpAct(cpT('Clear sequence','Xóa vòng'),"cpPreset('')",'ghost')+'</div></section>';
+ '<div class="cp-label">'+cpT('Examples','Ví dụ')+'</div><div class="cp-row">'+cpAct('ii–V–I (C)',"cpPreset('251')",'ghost')+cpAct('I–V–vi–IV (C)',"cpPreset('1564')",'ghost')+cpAct(cpT('Clear sequence','Xóa vòng'),"cpPreset('')",'ghost')+'</div>'+
+ fold('cp-style',cpT('Advanced options','Tùy chọn nâng cao'),'<div class="cp-label">'+cpT('Right-hand notes','Nốt tay phải')+'</div><div class="cp-row">'+styles.map(([v,n])=>cpBtn(n,"cpSetStyle('"+v+"')",cpStyle===v,usable(v)?'':'disabled')).join('')+'</div>'+
+ (styles.some(([v])=>!usable(v))?'<p class="small">'+cpT('Shell needs a chord with a 3rd (or suspension) and a 7th or 6th. Rootless needs a 7th. Greyed options fit no chord in this sequence.','Thế khung cần hợp âm có quãng 3 (hoặc nốt treo) và quãng 7 hoặc 6. Thế không nốt gốc cần quãng 7. Lựa chọn bị mờ không hợp với hợp âm nào trong vòng.')+'</p>':''))+'</section>';
  if(!cpSeq.length)return h;
  const s=cpSeq[cpStep],c=cpChord(s.pc,s.q),notes=path[cpStep],prev=cpStep?path[cpStep-1]:null,diff=prev?cpCompare(prev,notes):null,pc=cpStep?cpChord(cpSeq[cpStep-1].pc,cpSeq[cpStep-1].q):null;
  const marks=cpMarks(c,{lh:[],rh:notes});
@@ -253,12 +259,12 @@ function cpLeadView(){
  const list=names=>names.length?names.join(', '):'—';
  h+='<section class="card section cp-panel"><h2>'+(cpStep+1)+'. '+escapeHTML(c.label)+'</h2><p>'+(cpStep?cpT('Moving from ','Chuyển từ ')+escapeHTML(pc.label)+cpT(': shared notes stay on the same keys and the others move a short way.',': các nốt chung giữ nguyên phím, các nốt còn lại di chuyển quãng ngắn.'):cpT('Starting shape. Select the next chord to see how each note moves.','Thế bắt đầu. Chọn hợp âm tiếp theo để xem từng nốt di chuyển.'))+' '+cpT('The left hand plays the root.','Tay trái chơi nốt gốc.')+'</p>'+(cpHasStyle(c,cpStyle)?'':'<p class="cp-fallback">'+escapeHTML(c.label)+cpT(' cannot form this shape, so the full chord is shown instead.',' không tạo được thế này nên hiển thị đủ nốt.')+'</p>')+cpOmitted(c,[36+c.pc,...notes])+
  
- cpKeyboard(marks,'cpKey')+
+ cpKeyboard(marks,'cpKey')+cpListen([bass,...notes])+'<div class="cp-row">'+cpAct(cpT('Play whole sequence','Phát cả vòng'),'cpPlaySeq()','secondary')+'</div>'+
  (diff?'<ul class="cp-changes"><li class="cp-kept"><b>'+cpT('Retained','Giữ nguyên')+':</b> '+escapeHTML(list(diff.kept.map(m=>cpNote(c,m))))+'</li><li class="cp-moved"><b>'+cpT('Moving','Di chuyển')+':</b> '+escapeHTML(list(diff.moved.map(([a,b])=>cpNote(pc,a)+' → '+cpNote(c,b)+' ('+(b>a?'+':'−')+Math.abs(b-a)+')')))+'</li><li class="cp-released"><b>'+cpT('Released','Nhả ra')+':</b> '+escapeHTML(list(diff.released.map(m=>cpNote(pc,m))))+'</li><li class="cp-new"><b>'+cpT('New','Nốt mới')+':</b> '+escapeHTML(list(diff.added.map(m=>cpNote(c,m))))+'</li></ul>'+cpFingerAdvice(c,prev,notes,diff.kept)+'<p class="small">'+cpT('Numbers in brackets are semitones (one key = one semitone).','Số trong ngoặc là nửa cung (một phím = một nửa cung).')+'</p>':'')+
- cpHandList(c,{lh:[bass],rh:notes})+cpListen([bass,...notes])+'<div class="cp-row">'+cpAct(cpT('Play whole sequence','Phát cả vòng'),'cpPlaySeq()','secondary')+'</div>';
+ cpHandList(c,{lh:[bass],rh:notes});
  const after=cpStep<path.length-1?path[cpStep+1]:null;
  const alternatives=cpCandidates(c).map(v=>({v,move:(prev?cpCompare(prev,v).cost:0)+(after?cpCompare(v,after).cost:0),kept:prev?cpCompare(prev,v).kept.length:0})).sort((a,b)=>a.move-b.move||cpRegister(a.v)-cpRegister(b.v)).slice(0,4);
- h+='<h3 class="cp-sub">'+cpT('Compare voicings','So sánh thế bấm')+'</h3><div class="cp-alts">'+alternatives.map(a=>cpBtn('<b>'+escapeHTML(a.v.map(m=>cpNote(c,m)).join(' '))+'</b><small>'+(path.length>1?cpT('movement score ','điểm di chuyển ')+a.move+' · ':'')+(prev?a.kept+cpT(' retained',' nốt giữ'):cpT('starting shape','thế bắt đầu'))+'</small>',"cpLock('"+a.v.join()+"')",a.v.join()===notes.join())).join('')+'</div><p class="small">'+cpT('A lower score means less hand movement. Choosing one pins it and the other chords adjust.','Điểm thấp hơn nghĩa là tay di chuyển ít hơn. Chọn một thế để cố định, các hợp âm khác sẽ điều chỉnh theo.')+'</p>'+(Object.keys(cpLocks).length?cpAct(cpT('Use suggested voicings','Dùng thế được gợi ý'),'cpUnlock()','ghost'):'')+'</section>';
+ h+=fold('cp-compare',cpT('Compare voicings','So sánh thế bấm'),'<div class="cp-alts">'+alternatives.map(a=>cpBtn('<b>'+escapeHTML(a.v.map(m=>cpNote(c,m)).join(' '))+'</b><small>'+(path.length>1?cpT('movement score ','điểm di chuyển ')+a.move+' · ':'')+(prev?a.kept+cpT(' retained',' nốt giữ'):cpT('starting shape','thế bắt đầu'))+'</small>',"cpLock('"+a.v.join()+"')",a.v.join()===notes.join())).join('')+'</div><p class="small">'+cpT('A lower score means less hand movement. Choosing one pins it and the other chords adjust.','Điểm thấp hơn nghĩa là tay di chuyển ít hơn. Chọn một thế để cố định, các hợp âm khác sẽ điều chỉnh theo.')+'</p>'+(Object.keys(cpLocks).length?cpAct(cpT('Use suggested voicings','Dùng thế được gợi ý'),'cpUnlock()','ghost'):''))+'</section>';
  return h;
 }
 function cpHandsView(){
@@ -267,11 +273,13 @@ function cpHandsView(){
  const tips={root:['Left hand plays one low root while the right hand plays the chord.','Tay trái chơi một nốt gốc trầm, tay phải chơi hợp âm.'],rootfifth:['Root and 5th make a fuller, steady bass.','Nốt gốc và quãng 5 cho âm trầm đầy và vững hơn.'],octave:['The same root in two octaves gives a strong bass.','Cùng một nốt gốc ở hai quãng tám cho âm trầm mạnh.'],basic:['The easiest shape: one bass note, plus the notes that define the chord (such as the 3rd and 7th).','Thế dễ nhất: một nốt bass cùng các nốt xác định hợp âm (như quãng 3 và quãng 7).'],shell:['Left hand plays root and 7th (or 6th); right hand adds the 3rd and colour notes.','Tay trái chơi gốc và quãng 7 (hoặc 6); tay phải thêm quãng 3 và nốt màu.'],jazz:['Left hand keeps the root; right hand plays a rootless voicing.','Tay trái giữ nốt gốc; tay phải chơi thế không nốt gốc.'],open:['Wide spacing between the hands for a spacious sound.','Hai tay cách rộng để âm thanh thoáng.']};
  const easier=cpHand!=='basic'?'basic':null;
  return '<section class="card cp-panel">'+cpRootPicker(cpRoot,'cpSetRoot')+cpQualityPicker(cpRoot,cpQuality,'cpSetQuality')+
- '<div class="cp-label">'+cpT('Two-hand style','Kiểu hai tay')+'</div><div class="cp-row">'+Object.entries(cpHandStyles).map(([k,v])=>cpBtn(cpT(v[0],v[1]),"cpSetHand('"+k+"')",cpHand===k,cpTwoHands(c,k,cpHandOct)?'':'disabled')).join('')+'</div>'+
- '<div class="cp-label">'+cpT('Left-hand octave','Quãng tám tay trái')+'</div><div class="cp-row">'+[3,4].map(o=>cpBtn(String(o-1),'cpSetHandOct('+o+')',cpHandOct===o)).join('')+cpBtn(cpT('Show fingerings','Hiện số ngón'),'cpToggleFingers()',cpFingers)+'</div></section>'+
- '<section class="card section cp-panel"><h2>'+escapeHTML(c.label)+' · '+cpT(...cpHandStyles[cpHand])+'</h2><p>'+cpT(...tips[cpHand])+'</p><p class="cp-level cp-level-'+level+'">'+cpT('Difficulty: ','Độ khó: ')+[cpT('Easy','Dễ'),cpT('Medium','Vừa'),cpT('Harder','Khó hơn')][level]+'</p>'+
- cpOmitted(c,[...hands.lh,...hands.rh])+cpKeyboard(cpMarks(c,hands,cpFingers),'cpKey')+cpLegend()+cpHandList(c,hands,cpFingers)+cpListen([...hands.lh,...hands.rh])+
- (easier?'<div class="cp-row">'+cpAct(cpT('Try the easier Basic shape','Thử thế Cơ bản dễ hơn'),"cpSetHand('basic')",'ghost')+'</div>':'')+'</section>';
+ '<div class="cp-label">'+cpT('Two-hand style','Kiểu hai tay')+'</div><div class="cp-row">'+Object.entries(cpHandStyles).map(([k,v])=>cpBtn(cpT(v[0],v[1]),"cpSetHand('"+k+"')",cpHand===k,cpTwoHands(c,k,cpHandOct)?'':'disabled')).join('')+'</div></section>'+
+ '<section class="card section cp-panel"><h2>'+escapeHTML(c.label)+' · '+cpT(...cpHandStyles[cpHand])+'</h2>'+
+ cpOmitted(c,[...hands.lh,...hands.rh])+cpKeyboard(cpMarks(c,hands,cpFingers),'cpKey')+cpListen([...hands.lh,...hands.rh])+cpLegend()+cpHandList(c,hands,cpFingers)+
+ '<p class="cp-level cp-level-'+level+'">'+cpT('Difficulty: ','Độ khó: ')+[cpT('Easy','Dễ'),cpT('Medium','Vừa'),cpT('Harder','Khó hơn')][level]+'</p>'+
+ (easier?'<div class="cp-row">'+cpAct(cpT('Try the easier Basic shape','Thử thế Cơ bản dễ hơn'),"cpSetHand('basic')",'ghost')+'</div>':'')+
+ fold('cp-hand-why',cpT('Why this shape?','Vì sao dùng thế này?'),'<p>'+cpT(...tips[cpHand])+'</p>')+
+ fold('cp-hand-more',cpT('Advanced options','Tùy chọn nâng cao'),'<div class="cp-label">'+cpT('Left-hand octave','Quãng tám tay trái')+'</div><div class="cp-row">'+[3,4].map(o=>cpBtn(String(o-1),'cpSetHandOct('+o+')',cpHandOct===o)).join('')+cpBtn(cpT('Show fingerings','Hiện số ngón'),'cpToggleFingers()',cpFingers)+'</div>')+'</section>';
 }
 const cpIntervals=[['Unison / octave','Đồng âm / quãng tám'],['Minor 2nd','Quãng 2 thứ'],['Major 2nd','Quãng 2 trưởng'],['Minor 3rd','Quãng 3 thứ'],['Major 3rd','Quãng 3 trưởng'],['Perfect 4th','Quãng 4 đúng'],['Tritone','Quãng ba cung'],['Perfect 5th','Quãng 5 đúng'],['Minor 6th','Quãng 6 thứ'],['Major 6th','Quãng 6 trưởng'],['Minor 7th','Quãng 7 thứ'],['Major 7th','Quãng 7 trưởng']];
 function cpFinderView(){
@@ -296,8 +304,8 @@ function cpFinderView(){
  '<p class="small cp-scroll-hint">'+cpT('Swipe the keyboard sideways for higher keys.','Vuốt ngang bàn phím để thấy các phím cao.')+'</p><p class="small">'+cpT('Selected: ','Đã chọn: ')+escapeHTML(picked.length?picked.map(m=>spell(m)+(Math.floor(m/12)-1)).join(' · '):'—')+'</p>'+(picked.length?cpListen(picked):'')+'</section><section class="card section cp-panel" role="status">'+result+'</section>';
 }
 function cpPage(){
- const tabs=[['voicing',cpT('Voicing Builder','Tạo thế bấm'),cpVoicingView],['leading',cpT('Voice Leading','Dẫn giọng'),cpLeadView],['hands',cpT('Two-Hand Guide','Hướng dẫn hai tay'),cpHandsView],['finder',cpT('Reverse Chord Finder','Tìm tên hợp âm'),cpFinderView]];
- return '<div class="cp-content">'+heading(cpT('CHORDS AT THE KEYBOARD','HỢP ÂM TRÊN PHÍM ĐÀN'),cpT('Piano Companion','Trợ lý Piano'),cpT('Understand chords, hand positions and how one chord leads to the next.','Hiểu hợp âm, vị trí tay và cách hợp âm này dẫn sang hợp âm kia.'))+
+ const tabs=[['voicing',cpT('Play Chords','Chơi hợp âm'),cpVoicingView],['leading',cpT('Smooth Chord Changes','Chuyển hợp âm mượt'),cpLeadView],['hands',cpT('Play with Two Hands','Chơi bằng hai tay'),cpHandsView],['finder',cpT('Identify a Chord','Nhận diện hợp âm'),cpFinderView]];
+ return '<div class="cp-content">'+heading('',cpT('Piano Companion','Trợ lý Piano'),cpT('Understand chords, hand positions and how one chord leads to the next.','Hiểu hợp âm, vị trí tay và cách hợp âm này dẫn sang hợp âm kia.'))+
  '<div class="cp-tabs">'+tabs.map(([v,n])=>cpBtn(n,"cpSetTab('"+v+"')",cpTab===v)).join('')+'</div>'+tabs.find(t=>t[0]===cpTab)[2]()+'</div>';
 }
 // Re-render while keeping keyboard focus, keyboard scroll position and the open chord picker.
