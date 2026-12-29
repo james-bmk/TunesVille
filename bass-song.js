@@ -5,7 +5,7 @@
 // A meter is a number of even counts at the song's BPM; compound and odd-meter accents are not modelled.
 const bsPrefsKey='fretlab-bass-song-prefs-v1',bsSongPrefix='fretlab-bass-song-v1-';
 const bsBeat=12,bsMaxChords=200,bsAhead=.2,bsStep=25;
-const bsMeters=[2,3,4,5,6,7,8],bsBeatChoices=[.5,1,1.5,2,3,4,5,6,7,8,12,16];
+const bsMeters=[2,3,4,5,6,7,8],bsBeatChoices=builderLengths;
 const bsGrooves={
  root5:{name:['Root–5','Gốc–5'],desc:['One note on every beat: the bass note, then the 5th. Count “1 2 3 4”.','Mỗi phách một nốt: nốt bass rồi đến quãng 5. Đếm “1 2 3 4”.']},
  rock:{name:['Rock eighths','Rock (móc đơn)'],desc:['Two even notes on every beat, mostly the bass note, with the 5th on the last beat. Count “1 & 2 &”.','Mỗi phách hai nốt đều nhau, chủ yếu là nốt bass, quãng 5 ở phách cuối. Đếm “1 và 2 và”.']},
@@ -61,9 +61,9 @@ function bsKeyOf(label){const c=parseSongChord(label);return c?{key:c.pc,mode:c.
 function bsRead(id,use){
  const store=use.store||id;let title='',meter=4,bpm=80,raw=[],unreadable=[],crowded=[],key=null;
  if(id==='builder'){
-  const beats=builder.beats;title=builder.title.trim()||bfT('Your progression','Vòng hợp âm của bạn');
-  meter={2:4,3:3,4:4,6:6,8:4}[beats]||4;bpm=builder.bpm;
-  builder.items.forEach(x=>{const e=builderEntry(x);if(e.quality)raw.push({raw:e.raw,section:'',beats,known:true});else unreadable.push(e.raw)});
+  title=builder.title.trim()||bfT('Your progression','Vòng hợp âm của bạn');
+  meter=builderMeter();bpm=builder.bpm;
+  builder.items.forEach(x=>{const e=builderEntry(x),beats=builderLength(x);if(e.quality)raw.push({raw:e.raw,section:'',beats,known:true});else unreadable.push(e.raw)});
   key={key:builder.key,mode:flOwn(bfScaleModes,builder.mode)?builder.mode:'major'};
  }else if(id==='manual'){
   title=bfT('Your chords','Hợp âm của bạn');meter=use.meter||use.chartMeter;

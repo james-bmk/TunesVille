@@ -474,6 +474,8 @@ Moved down one octave so the complete pattern fits on the keyboard.|Đã hạ m�
 Guitar mode|Chế độ guitar
 Bass mode|Chế độ bass`.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
 for(const line of viBuilderEntries.trim().split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
+// Names of the extended chords that chord sheets can now read.
+for(const [en,vi] of [['Added eleventh','Thêm quãng 11'],['Six-nine','Sáu-chín'],['Dominant flat ninth','Bảy át giáng 9'],['Dominant sharp ninth','Bảy át thăng 9'],['Dominant eleventh','Mười một át'],['Minor eleventh','Mười một thứ'],['Dominant thirteenth','Mười ba át'],['Major thirteenth','Mười ba trưởng'],['Minor thirteenth','Mười ba thứ'],['5th inversion','Thể đảo 5'],['Inversion 5','Thể đảo 5']])viDict.set(en,vi);
 let uiLang='en';try{uiLang=localStorage.getItem('fretlab-lang-v1')==='vi'?'vi':'en'}catch{}
 const viTexts=new WeakMap(),viAttrs=new WeakMap();
 function viTranslate(s){
@@ -544,7 +546,7 @@ function viTranslate(s){
  return s.replace(t,v);
 }
 for(const line of 'Theory|Nhạc lý\nMusic theory|Nhạc lý ứng dụng\nUnderstand modes, chord relationships and the interactive circle of fifths.|Hiểu các mode, quan hệ hợp âm và vòng tròn quãng 5 tương tác.\nUnderstand this scale|Hiểu âm giai này\nExplore key relationships|Xem quan hệ tông'.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
-const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,.bs-content,.pa-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
+const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,.bs-content,.pa-content,.bld-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
 function viText(node){
  const parent=node.parentElement;if(!parent||parent.closest(viSkip))return;
  const old=viTexts.get(node),now=node.nodeValue,original=old&&now===old.translated?old.original:now;
@@ -577,6 +579,7 @@ function setUiLanguage(lang){
  document.querySelectorAll('[data-ui-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.uiLang===uiLang)));
  if(typeof page!=='undefined'&&page==='bassplay'){bsStop();render();}
  if(typeof page!=='undefined'&&page==='accompany'){paStop();render();}
+ if(typeof page!=='undefined'&&page==='builder'){builderStop(false);render();}
  if(typeof page!=='undefined'&&(page==='theory'||page==='bassfill'||page==='companion'||page==='gchords'||page==='caged'||page==='solo')){if(page==='bassfill')bfStop(false);render();}
  viApply(document.getElementById('app'));viApply(document.getElementById('toast'));
 }

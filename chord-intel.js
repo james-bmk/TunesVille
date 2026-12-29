@@ -74,9 +74,6 @@ const ciExamples={
 };
 // The home key of each example above, as [semitones from the selected chord's root, minor].
 const ciExampleKeys={major:[[0],[0]],major7:[[0],[0]],minor:[[10],[0,true]],dominant:[[5],[0]],power:[[0,true],[0,true]],sus2:[[0],[0]],sus4:[[0],[0]],'7sus4':[[5],[5]],dim:[[11],[1]],dim7:[[11],[1,true]],m7b5:[[10,true],[10,true]],aug:[[0],[0]],mmaj7:[[0,true],[0,true]]};
-// The Progression Builder reads song chords only; anything else is sent as this close, simpler chord.
-const ciSimpler={add11:'add9','69':'6','7b9':'7','7#9':'7','11':'7sus4',m11:'m9','13':'9',maj13:'maj9',m13:'m9'};
-const ciBuildable=q=>flOwn(songQualities,q)?q:ciSimpler[q];
 const ciScales=[['Major (Ionian)','Trưởng (Ionian)',[0,2,4,5,7,9,11]],['Lydian','Lydian',[0,2,4,6,7,9,11]],['Mixolydian','Mixolydian',[0,2,4,5,7,9,10]],['Dorian','Dorian',[0,2,3,5,7,9,10]],['Natural minor (Aeolian)','Thứ tự nhiên (Aeolian)',[0,2,3,5,7,8,10]],['Phrygian','Phrygian',[0,1,3,5,7,8,10]],['Locrian','Locrian',[0,1,3,5,6,8,10]],['Locrian ♮2','Locrian ♮2',[0,2,3,5,6,8,10]],['Melodic minor','Thứ giai điệu',[0,2,3,5,7,9,11]],['Harmonic minor','Thứ hòa thanh',[0,2,3,5,7,8,11]],['Phrygian dominant','Phrygian dominant',[0,1,4,5,7,8,10]],['Lydian dominant','Lydian dominant',[0,2,4,6,7,9,10]],['Altered','Altered',[0,1,3,4,6,8,10]],['Half–whole diminished','Giảm nửa–nguyên cung',[0,1,3,4,6,7,9,10]],['Whole–half diminished','Giảm nguyên–nửa cung',[0,2,3,5,6,8,9,11]],['Lydian augmented','Lydian tăng',[0,2,4,6,8,9,11]],['Whole tone','Toàn cung',[0,2,4,6,8,10]],['Major pentatonic','Ngũ cung trưởng',[0,2,4,7,9]],['Minor pentatonic','Ngũ cung thứ',[0,3,5,7,10]]];
 
 // ---------- State and logic ----------
@@ -120,33 +117,33 @@ function ciFromTriad(c){
 // The key is spelled by the Theory module; minor means natural minor.
 function ciKeyInfo(){
  const tonic=(ciMinor?thMinor:thCircle)[ciIndexOfKey()],mode=theoryModes[ciMinor?5:0];
- return {tonic,mode,name:tonic+' '+(ciMinor?ciT('minor','thứ'):ciT('major','trưởng')),pcs:thNotes(tonic,mode).map(songPC)};
+ return {pc:ciKey,minor:ciMinor,tonic,mode,name:tonic+' '+(ciMinor?ciT('minor','thứ'):ciT('major','trưởng')),pcs:thNotes(tonic,mode).map(songPC)};
 }
 const ciIndexOfKey=()=>(ciMinor?thMinor:thCircle).findIndex(n=>songPC(n)===ciKey);
 const ciNumerals=['I','♭II','II','♭III','III','IV','♯IV','V','♭VI','VI','♭VII','VII'];
 function ciRoman(c,key){
- const i=key.pcs.indexOf(c.pc);let n=i>=0?['I','II','III','IV','V','VI','VII'][i]:ciNumerals[ciMod(c.pc-ciKey)];
+ const i=key.pcs.indexOf(c.pc);let n=i>=0?['I','II','III','IV','V','VI','VII'][i]:ciNumerals[ciMod(c.pc-key.pc)];
  if(c.labels.includes('♭3'))n=n.toLowerCase();
  const suffix=c.q==='m7b5'?'ø7':c.q==='dim'?'°':c.q==='dim7'?'°7':c.q==='aug'?'+':c.q==='m'?'':c.q.replace(/^m(?!aj)/,'').replace(/b/g,'♭').replace(/#/g,'♯');
  return n+suffix;
 }
 const ciWithin=(c,pcs)=>c.pcs.every(p=>pcs.includes(p));
 // Whether the chord belongs to the key, and the roles it could play there. Context decides; these are options.
-function ciContext(c){
- const key=ciKeyInfo(),degree=key.pcs.indexOf(c.pc),inKey=ciWithin(c,key.pcs),roman=ciRoman(c,key),roles=[];
+function ciContext(c,key=ciKeyInfo()){
+ const degree=key.pcs.indexOf(c.pc),inKey=ciWithin(c,key.pcs),roman=ciRoman(c,key),roles=[];
  const family=ciFamily(c.q),dominant=family==='dominant'||c.q==='7sus4';
  if(inKey){
-  const table=ciMinor?[['home (tonic)','chủ âm'],['pre-dominant: leads to V','tiền át: dẫn tới V'],['relative major, a second resting place','trưởng song song, điểm nghỉ thứ hai'],['pre-dominant (subdominant)','tiền át (hạ át)'],['soft minor dominant','át thứ, lực kéo nhẹ'],['pre-dominant or a lift away from home','tiền át hoặc bước rời chủ âm'],['often leads to III or back to i','thường dẫn tới III hoặc về i']]
+  const table=key.minor?[['home (tonic)','chủ âm'],['pre-dominant: leads to V','tiền át: dẫn tới V'],['relative major, a second resting place','trưởng song song, điểm nghỉ thứ hai'],['pre-dominant (subdominant)','tiền át (hạ át)'],['soft minor dominant','át thứ, lực kéo nhẹ'],['pre-dominant or a lift away from home','tiền át hoặc bước rời chủ âm'],['often leads to III or back to i','thường dẫn tới III hoặc về i']]
    :[['home (tonic)','chủ âm'],['pre-dominant: leads to V','tiền át: dẫn tới V'],['a gentler stand-in for home','thay thế nhẹ cho chủ âm'],['subdominant: moves away from home','hạ át: rời chủ âm'],['dominant: leads home','át: dẫn về chủ âm'],['relative minor, a stand-in for home','thứ song song, thay cho chủ âm'],['dominant family: leads home','nhóm át: dẫn về chủ âm']];
   roles.push(ciT(...table[degree]));
   if(!c.labels.includes('3')&&!c.labels.includes('♭3'))roles.push(ciT('it has no 3rd, so it fits more places than a major or minor chord','không có quãng 3 nên hợp nhiều chỗ hơn hợp âm trưởng hay thứ'));
  }else{
-  const target=key.pcs.indexOf(ciMod(c.pc+5)),harmonic=[0,2,3,5,7,8,11].map(s=>ciMod(ciKey+s)),parallel=theoryModes[ciMinor?0:5].steps.map(s=>ciMod(ciKey+s));
-  if(ciMinor&&ciWithin(c,harmonic))roles.push(ciT('from harmonic minor, which raises the 7th note to pull home','từ thứ hòa thanh, nâng bậc 7 để kéo về chủ âm'));
-  if(dominant&&target>0&&!(ciMinor?[1]:[6]).includes(target)){const goal=thChords(key.tonic,key.mode,false)[target];roles.push(ciT('secondary dominant: a temporary V leading to '+goal.label,'át phụ: V tạm thời dẫn tới '+goal.label));}
+  const target=key.pcs.indexOf(ciMod(c.pc+5)),harmonic=[0,2,3,5,7,8,11].map(s=>ciMod(key.pc+s)),parallel=theoryModes[key.minor?0:5].steps.map(s=>ciMod(key.pc+s));
+  if(key.minor&&ciWithin(c,harmonic))roles.push(ciT('from harmonic minor, which raises the 7th note to pull home','từ thứ hòa thanh, nâng bậc 7 để kéo về chủ âm'));
+  if(dominant&&target>0&&!(key.minor?[1]:[6]).includes(target)){const goal=thChords(key.tonic,key.mode,false)[target];roles.push(ciT('secondary dominant: a temporary V leading to '+goal.label,'át phụ: V tạm thời dẫn tới '+goal.label));}
   if(dominant&&target===0)roles.push(ciT('V of the key with added tension, leading home','V của tông có thêm sức căng, dẫn về chủ âm'));
-  if(dominant&&c.pc===ciMod(ciKey+1))roles.push(ciT('tritone substitute: replaces V and slides down to home','thay thế quãng ba cung: thay V rồi trượt xuống chủ âm'));
-  if(ciWithin(c,parallel))roles.push(ciT('borrowed from the parallel '+(ciMinor?'major':'minor'),'mượn từ giọng '+(ciMinor?'trưởng':'thứ')+' cùng chủ âm'));
+  if(dominant&&c.pc===ciMod(key.pc+1))roles.push(ciT('tritone substitute: replaces V and slides down to home','thay thế quãng ba cung: thay V rồi trượt xuống chủ âm'));
+  if(ciWithin(c,parallel))roles.push(ciT('borrowed from the parallel '+(key.minor?'major':'minor'),'mượn từ giọng '+(key.minor?'trưởng':'thứ')+' cùng chủ âm'));
   if(!roles.length)roles.push(/dim|aug/.test(c.q)?ciT('a passing chord between chords of the key','hợp âm lướt giữa các hợp âm trong tông'):ciT('outside colour; what comes next gives it its meaning','màu ngoài tông; hợp âm đi sau mới cho nó ý nghĩa'));
  }
  return {key,inKey,roman,roles};
@@ -169,7 +166,7 @@ const ciScaleNotes=(c,s)=>(s.inKey?ciT('in key','trong tông'):ciT('outside key'
 // An example progression as chords the Builder can read.
 function ciExample(c,index){
  const moves=ciExamples[ciFamily(c.q)][index];if(!moves)return null;
- return moves.map(([step,q])=>cpChord(ciMod(c.pc+step),ciBuildable(q??c.q)));
+ return moves.map(([step,q])=>cpChord(ciMod(c.pc+step),q??c.q));
 }
 
 // The example's key and the chords that step outside it.
@@ -261,8 +258,7 @@ function ciTogether(host,c){
   return '<div class="ci-example"><p><b>'+escapeHTML(chords.map(y=>y.label).join(' – '))+'</b><br><small>'+escapeHTML(ciT('Key: ','Tông: ')+x.name+(other?ciT(', not the selected '+key.name,', khác tông đang chọn '+key.name):'')+(x.outside.length?ciT('. Outside this key: ','. Ngoài tông này: ')+x.outside.join(', '):''))+'</small></p>'+ciButton(ciT('Send to Progression Builder','Gửi sang Vòng hợp âm'),"ciSend('"+host+"',"+i+')','ciSend'+i)+'</div>';}).join('');
  return '<p>'+ciT('Often comes before it:','Thường đứng trước:')+'</p><div class="ci-row">'+before+'</div>'+
  '<p>'+ciT('Try next (tap to open):','Thử đi tiếp (chạm để mở):')+'</p><ul class="ci-next">'+next+'</ul>'+
- '<p>'+ciT('Short examples:','Ví dụ ngắn:')+'</p>'+examples+
- (ciBuildable(c.q)!==c.q?'<p class="small">'+ciT('The Builder does not read '+c.label+' yet, so examples use '+cpChord(c.pc,ciBuildable(c.q)).label+'.','Trình tạo vòng chưa đọc được '+c.label+' nên ví dụ dùng '+cpChord(c.pc,ciBuildable(c.q)).label+'.')+'</p>':'');
+ '<p>'+ciT('Short examples:','Ví dụ ngắn:')+'</p>'+examples;
 }
 // A small three-octave keyboard from C3. Squares mark notes the other chord does not have.
 function ciMiniPiano(c,other){

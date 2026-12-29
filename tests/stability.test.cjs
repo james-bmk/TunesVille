@@ -1378,7 +1378,7 @@ test('Accompaniment typed chords keep their own timing record and reject unreada
  const {run,storage}=boot();
  paType(run,'| C | F |');run('paRender=()=>{};paSetBeats(0,2)');
  assert.ok(storage.has('fretlab-bass-song-v1-accompany-manual'));assert.ok(!storage.has('fretlab-bass-song-v1-manual'),'bass typed chords are untouched');
- paType(run,'| C13 | F |');assert.match(run('paPage()'),/Fix these chords first[^<]*C13/);
+ paType(run,'| C15 | F |');assert.match(run('paPage()'),/Fix these chords first[^<]*C15/);
  paType(run,'| C9 | Cdim7 |');assert.match(run('paPage()'),/Left out of this shape: <\/?[^>]*>?G \(5\)|Left out of this shape: G \(5\)/);
 });
 test('Accompaniment storage survives hostile values and leaves other saved data alone',()=>{
@@ -1471,7 +1471,7 @@ test('Chord Intelligence covers every supported quality in all 12 roots with mat
    for(let pc=0;pc<12;pc++){const c=cpChord(pc,q);
     c.labels.forEach((l,i)=>{if(c.pcs[i]!==(pc+offsets[l])%12)throw Error(c.label+' formula '+l);if(songPC(ciName(c,c.pcs[i]).replace(/𝄫/g,'bb'))!==c.pcs[i])throw Error(c.label+' spelling '+l);});
     for(const i of [0,1]){const chords=ciExample(c,i);for(const x of chords)if(!parseSongChord(x.raw))throw Error('builder cannot read '+x.raw);
-     if(!chords.some(x=>x.pc===pc&&x.q===ciBuildable(q)))throw Error('example misses '+c.label);}
+     if(!chords.some(x=>x.pc===pc&&x.q===q))throw Error('example misses '+c.label);}
     for(const s of ciScalesFor(c))if(!c.pcs.every((p,j)=>s.pcs.includes(p)||c.labels[j]==='5'))throw Error(c.label+' scale '+s.name[0]);
     for(const minor of [false,true])for(const key of [0,pc]){ciKey=key;ciMinor=minor;const x=ciContext(c);if(!x.roles.length||x.roles.some(r=>!r||/undefined/.test(r))||!x.roman)throw Error(c.label+' context');}
     cpRoot=pc;cpQuality=q;for(const lang of ['en','vi']){uiLang=lang;const html=ciPanel('piano');if(/undefined|NaN/.test(html))throw Error(c.label+' renders '+html.match(/.{40}(undefined|NaN).{40}/)?.[0]);}
@@ -1516,9 +1516,9 @@ test('Chord Intelligence rejects bad input, stays escaped, stores nothing and ha
  assert.equal(JSON.stringify([...storage]),before,'viewing and bad input write nothing');
  ctx.confirm=()=>false;run("cpRoot=0;cpQuality='13';ciKey=2;ciSend('piano',0)");assert.equal(run('builder.items[0].degree'),0,'declined, nothing replaced');
  ctx.confirm=()=>true;run("ciSend('piano',0)");
- assert.equal(run('page'),'builder');assert.equal(run('JSON.stringify([builder.key,builder.mode,builder.items.map(x=>x.chord)])'),'[5,"major",["Gm7","C9","Fmaj7"]]');
- assert.equal(run('builder.items.map(x=>builderEntry(x).quality.label).join()'),'Gm7,C9,Fmaj7');
- assert.match(run("page='companion';cpQuality='13';ciPanel('piano')"),/examples use C9/);
+ assert.equal(run('page'),'builder');assert.equal(run('JSON.stringify([builder.key,builder.mode,builder.items.map(x=>x.chord)])'),'[5,"major",["Gm7","C13","Fmaj7"]]');
+ assert.equal(run('builder.items.map(x=>builderEntry(x).quality.label).join()'),'Gm7,C13,Fmaj7');
+ assert.doesNotMatch(run("page='companion';cpQuality='13';ciPanel('piano')"),/does not read|examples use/,'extended chords are no longer simplified');
  assert.equal(run('Object.keys(JSON.parse(localStorage.getItem("fretlab-builder-v1"))).sort().join()'),'beats,bpm,instrument,items,key,loop,metronome,mode,title,voicing');
 });
 test('Chord Intelligence sits in both chord tools, opens the other one and stops sound on changes',()=>{
@@ -1570,4 +1570,156 @@ test('Chord transition reasons fit the chord quality and count shared notes',()=
  const bad=run(`(()=>{for(const q of Object.keys(cpQualities)){const c=cpChord(0,q);for(const [s,nq,en,vi] of ciNext[ciFamily(q)]){const why=typeof en==='function'?en(c):[en,vi];if(/the 3rd rises/.test(why[0])&&!c.labels.includes('3'))return q}}return ''})()`);
  assert.equal(bad,'');
  run("uiLang='vi'");assert.match(text('11'),/Không có quãng 3/);assert.match(text('6'),/Nốt chung \(3\)/);
+});
+
+// ---------- Smart Progression Builder ----------
+const pbBoot=(seed={})=>{const b=boot(seed);b.run('render=()=>{};toast=()=>{}');b.ctx.window.confirm=()=>true;return b;};
+// Start of every chord in beats, plus the total, as the Builder times them.
+const pbTimes='(()=>{let at=0;const out=builder.items.map(x=>{const start=at;at+=builderLength(x);return [builderEntry(x).quality.label,start]});return JSON.stringify([out,at])})()';
+test('Every Piano Companion quality and slash chord is read, in all 12 roots, without substitution',()=>{
+ const {run}=pbBoot();
+ const count=run(`(()=>{let n=0;for(const q of Object.keys(cpQualities))for(let pc=0;pc<12;pc++){
+   const want=cpChord(pc,q),c=parseSongChord(want.label);if(!c||c.q!==q||c.pc!==pc||c.pcs.join()!==want.pcs.join())throw Error('read '+want.label);
+   for(let bass=0;bass<12;bass++){const slash=parseSongChord(bhRaw(want)+'/'+songNames[bass]);if(!slash||slash.q!==q||slash.bass!==bass)throw Error('slash '+want.label+'/'+songNames[bass]);if(!parseSongChord(transposeSongChord(slash.raw,1)))throw Error('transpose '+slash.label);}
+   builder.items=[{chord:bhRaw(want)}];const e=builderEntry(builder.items[0]).quality;if(e.q!==q||e.pc!==pc)throw Error('builder '+want.label);
+   if(formatChord(want.label)!==bhRaw(want))throw Error('format '+want.label);n++;}
+  return n})()`);
+ assert.equal(count,run('Object.keys(cpQualities).length*12'));
+ assert.equal(run("JSON.stringify([parseSongChord('CM13').q,parseSongChord('C6/9/E').label,parseSongChord('C7(b9)').q,parseSongChord('CM11'),parseSongChord('C15')])"),'["maj13","C6/9/E","7b9",null,null]');
+ assert.equal(run('builderGroups.flatMap(g=>g[1]).sort().join()'),run('Object.keys(cpQualities).sort().join()'),'the picker offers every quality exactly once');
+});
+test('Builder suggestions follow the key, mode and previous chord',()=>{
+ const {run}=pbBoot();
+ run(`for(let key=0;key<12;key++)for(const mode of Object.keys(builderModes))for(const voicing of ['tri','seven']){
+  builder.key=key;builder.mode=mode;builder.voicing=voicing;const k=bhKey();
+  for(const prev of [null,...[0,1,2,3,4,5,6].map(d=>builderChordAt(d).quality)]){const s=bhSuggest(prev,k),where=key+mode+voicing;
+   if(s.safe.length<6||s.safe.some(x=>!bhDiatonic(parseSongChord(x.raw),k)))throw Error(where+' safe');
+   if(s.colour.some(x=>!bhDiatonic(parseSongChord(x.raw),k)))throw Error(where+' colour');
+   if(!s.bold.length||s.bold.some(x=>!parseSongChord(x.raw)||bhDiatonic(parseSongChord(x.raw),k)))throw Error(where+' adventurous');
+   for(const x of [...s.safe,...s.colour,...s.bold])if(!x.roman||!x.why[0]||!x.why[1])throw Error(where+' text '+x.raw);}
+ }`);
+ run("builder.key=0;builder.mode='major';builder.voicing='tri'");
+ const first=chord=>run(`bhSuggest(parseSongChord('${chord}')).safe[0].raw`);
+ assert.equal(first('G7'),'C');assert.equal(first('D7'),'G','a secondary dominant points to its target');assert.equal(first('Db7'),'C','a tritone substitute slides home');
+ assert.match(run("bhSuggest(parseSongChord('G7')).safe[0].why[0]"),/Releases the tension of G7/);
+ assert.equal(run("JSON.stringify(bhSuggest(parseSongChord('C')).bold.filter(x=>/subV7$/.test(x.roman)).map(x=>x.raw))"),'["Db7"]');
+});
+test('Builder analysis keeps ambiguous and modal chords context-dependent',()=>{
+ const {run}=pbBoot();run("builder.key=0;builder.mode='major'");
+ const fn=(chord,next)=>run(`bhFunction(parseSongChord('${chord}'),${next?`parseSongChord('${next}')`:'null'},bhKey()).id`);
+ assert.equal(fn('C'),'tonic');assert.equal(fn('Dm7'),'predominant');assert.equal(fn('G7','C'),'dominant');assert.equal(fn('Em'),'context');assert.equal(fn('C7'),'context');assert.equal(fn('A7'),'context');assert.equal(fn('A7','Dm'),'dominant');assert.equal(fn('Ab'),'context');
+ assert.equal(run("bhRomanIn(parseSongChord('A7'),parseSongChord('Dm'),bhKey())+' '+bhRomanIn(parseSongChord('A7'),parseSongChord('F'),bhKey())+' '+bhRomanIn(parseSongChord('Db7'),parseSongChord('C'),bhKey())+' '+bhRoman(parseSongChord('C/E'),bhKey())"),'V7/ii VI7 subV7 I (bass 3)');
+ run("builder.mode='dorian';builder.key=2");assert.equal(fn('Am','Dm'),'context');assert.equal(fn('Dm'),'tonic');assert.equal(fn('G'),'context');
+ assert.equal(run("bhOutside(parseSongChord('G'),bhKey()).join()"),'');
+});
+test('Builder substitutions explain changes, keep a written bass that still fits and can be undone',()=>{
+ const {run}=pbBoot();run("builder.key=0;builder.mode='major';builder.items=[{chord:'F/A'},{degree:4},{degree:0}];builder.beats=4");
+ const subs=(chord,next)=>run(`bhSubstitutions(parseSongChord('${chord}'),parseSongChord('${next}')).map(x=>x.group+':'+x.raw).join(' ')`);
+ assert.match(subs('G7','C'),/ext:G9 .*colour:G7sus4 .*tritone:Db7/);assert.match(subs('F','G'),/ext:Fmaj7 .*relative:Dm .*borrow:Fm .*secondary:D7 tritone:Ab7/);
+ assert.match(subs('F/A','G'),/ext:Fmaj7\/A/);assert.match(subs('F/A','G'),/borrow:Fm(?!\/)/,'A is not in F minor, so that bass is dropped');
+ assert.equal(run(`(()=>{for(let k=0;k<12;k++)for(const mode of Object.keys(builderModes)){builder.key=k;builder.mode=mode;for(const q of Object.keys(cpQualities))for(const x of bhSubstitutions(cpChord(k,q),builderChordAt(3).quality))if(!parseSongChord(x.raw)||!x.why[1]||/##|bbb/.test(x.raw))return mode+k+q+x.raw}return 'ok'})()`),'ok');
+ run("builder.key=0;builder.mode='major';builderSel=0;builderSetLength(0,2);builderReplace(0,'Fm')");
+ assert.equal(run('JSON.stringify(builder.items[0])'),'{"chord":"Fm","beats":2}');
+ run('builderUndo()');assert.equal(run('JSON.stringify(builder.items[0])'),'{"chord":"F/A","beats":2}');
+ run('builderUndo()');assert.equal(run('JSON.stringify(builder.items[0])'),'{"chord":"F/A"}');
+});
+test('Builder voice leading holds shared notes and names the movements',()=>{
+ const {run}=pbBoot();
+ const text=(a,b)=>run(`bhVoiceText(parseSongChord('${a}'),parseSongChord('${b}')).join(' ')`);
+ assert.equal(text('C','F'),'Common tones: C. E → F: up 1 half step. G → A: up 2 half steps.');
+ assert.equal(text('C','Am'),'Common tones: C E. G → A: up 2 half steps.');
+ assert.match(run("bhTension(parseSongChord('G7'),parseSongChord('C'),bhKey())"),/B → C, F → E\./);
+ assert.equal(run(`(()=>{for(const a of Object.keys(cpQualities))for(const b of Object.keys(cpQualities))for(const pc of [0,1,6]){const x=cpChord(0,a),y=cpChord(pc,b),v=bhVoiceLead(x,y);if(v.moved.some(m=>!m.every(Number.isFinite))||v.common.some(p=>!x.pcs.includes(p)||!y.pcs.includes(p)))return a+b+pc}return 'ok'})()`),'ok');
+});
+test('Builder presets and transposition work in all 12 keys, with undo',()=>{
+ const {run}=pbBoot();
+ run(`for(let key=0;key<12;key++)for(const [id,,mode,chords] of builderStarters){builder.key=key;builderPreset(id);
+  if(builder.items.length!==chords.length||builder.mode!==mode)throw Error(id);
+  builder.items.forEach((x,i)=>{const c=builderEntry(x).quality;if(c.pc!==(key+chords[i][0])%12||c.q!==chords[i][1]||(chords[i][3]!==undefined&&c.bass!==(c.pc+chords[i][3])%12))throw Error(id+key+c.label)});
+  const beats=builder.items.reduce((n,x)=>n+builderLength(x),0);if(beats%4)throw Error(id+' does not fill its bars');}`);
+ run("builder.key=0;builder.mode='major';builder.items=[{degree:0},{chord:'E7#9/G#',beats:2},{chord:'Bbmaj13'},{degree:4,bass:4}];builderHistory=[]");
+ const sound=()=>run('JSON.stringify(builder.items.map(x=>{const c=builderEntry(x).quality;return [c.pc,c.q,c.bass]}))');
+ const before=sound(),items=run('JSON.stringify(builder.items)');
+ run('builderTranspose(1)');assert.equal(run('builder.key'),1);assert.equal(sound(),JSON.stringify(JSON.parse(before).map(([pc,q,bass])=>[(pc+1)%12,q,(bass+1)%12])));
+ run('builderUndo()');assert.equal(run('JSON.stringify(builder.items)'),items);
+ run('for(let i=0;i<12;i++)builderTranspose(1)');assert.equal(sound(),before);
+});
+test('Builder editing: duplicate, reorder, slash bass, insert after the selection and safe undo',()=>{
+ const {run}=pbBoot();run("builder.items=[{degree:0},{degree:4}];builderDuplicate(0);builderMove(2,-1)");
+ assert.equal(run('JSON.stringify(builder.items)'),'[{"degree":0},{"degree":4},{"degree":0}]');
+ run("builderSel=0;builderAddChord('Am');builderAddChord('C9')");assert.equal(run('JSON.stringify(builder.items.slice(0,3))'),'[{"degree":0},{"degree":5},{"chord":"C9"}]','a chord of the key stays a scale chord');
+ run('builderSetBass(0,4);builderSetBass(2,10)');assert.equal(run('builderEntry(builder.items[0]).raw+" "+builderEntry(builder.items[2]).raw'),'C/E C9/Bb');
+ run('builderSet("key",2)');assert.equal(run('builderEntry(builder.items[0]).raw'),'D/F#','a scale chord keeps its bass when the key moves');
+ run('builderSetBass(0,-1);builderSetBass(2,-1)');assert.equal(run('builderEntry(builder.items[0]).raw+" "+builderEntry(builder.items[2]).raw'),'D C9');
+ run('builderClear()');assert.equal(run('builder.items.length'),0);run('builderUndo()');assert.equal(run('builder.items.length'),5);
+ run("builder.items=[{chord:'G'}];builderUndo()");assert.equal(run('JSON.stringify(builder.items)'),'[{"chord":"G"}]','undo never overwrites a progression loaded elsewhere');
+ run('for(let i=0;i<40;i++)builderAdd(0)');assert.equal(run('builder.items.length'),32);
+});
+test('Builder timing survives reload, songbook export and the Bass and Piano handover',()=>{
+ const layout="builder.items=[{chord:'C',beats:2},{chord:'G/B',beats:2},{chord:'Am11',beats:3},{chord:'C13',beats:1},{chord:'Fmaj7',beats:8},{degree:4,beats:1.5},{chord:'D7b9',beats:.5},{chord:'F69',beats:2}];builder.beats=4";
+ for(const meter of [2,3,4,5,6,7]){
+  const {run,storage}=pbBoot();run(layout);run(`builderSet('meter',${meter});builder.beats=4;builderChanged()`);
+  const expected=JSON.parse(run(pbTimes)),label='meter '+meter;
+  const again=pbBoot({'fretlab-builder-v1':storage.get('fretlab-builder-v1')});
+  assert.equal(again.run(pbTimes),JSON.stringify(expected),label+' reload');assert.equal(again.run('builderMeter()'),meter);
+  // Bass Play Along and Piano Accompaniment read the same chords at the same beats.
+  for(const [open,song] of [["bsOpen('builder');bsBuild()",'bsSong'],["paOpen('builder');paBuild()",'paSong']]){
+   run(open+';0');assert.equal(run(`JSON.stringify([${song}.chords.map(c=>[c.label,c.start/bsBeat]),${song}.chords.reduce((n,c)=>n+c.ticks,0)/bsBeat])`),JSON.stringify(expected),label+' '+song);
+   assert.equal(run(song+'.meter'),meter);
+  }
+  run("go=p=>{page=p};openSong=id=>{songSelectedId=id};builderSaveSong()");
+  const chart=run('userSongs.at(-1).chart'),read=JSON.parse(run(`JSON.stringify(bsChartChords(userSongs.at(-1).chart,userSongs.at(-1).beats))`));
+  assert.deepEqual([read.unreadable,read.crowded],[[],[]],label+' '+chart);
+  // Every half beat of the saved song plays the same chord; a short last bar holds its last chord.
+  const grid=list=>list.flatMap(([name,beats])=>Array(beats*2).fill(name));
+  const built=grid(expected[0].map(([name,start],i)=>[name,(expected[0][i+1]?.[1]??expected[1])-start]));
+  const saved=grid(read.chords.map(c=>[run(`parseSongChord('${c.raw}').label`),c.beats]));
+  assert.equal(saved.length,Math.ceil(expected[1]/meter)*meter*2,label+' bars');assert.deepEqual(saved.slice(0,built.length),built,label+' chart timing');
+  assert.ok(saved.slice(built.length).every(x=>x===built.at(-1)));
+  assert.equal(run('userSongs.at(-1).beats'),meter);
+ }
+});
+test('Builder keeps older saved progressions and rejects hostile values',()=>{
+ const old={key:2,mode:'minor',voicing:'seven',bpm:100,beats:2,instrument:'guitar',loop:false,metronome:true,title:'Old loop',items:[{degree:0},{chord:'Bbmaj7'}]};
+ const {run,storage}=pbBoot({'fretlab-builder-v1':JSON.stringify(old)});
+ assert.equal(storage.get('fretlab-builder-v1'),JSON.stringify(old),'loading writes nothing');
+ assert.equal(run('JSON.stringify([builderMeter(),builder.items.map(builderLength),builder.items,"meter" in builder])'),'[4,[2,2],[{"degree":0},{"chord":"Bbmaj7"}],false]');
+ const bad={items:[{degree:0,beats:'2',bass:99},{degree:1,beats:-4,bass:'3'},{chord:'C"><img src=x>',beats:4},{chord:'Am',beats:1e9,bass:3},null,{chord:7}],meter:'<img>',beats:99,title:'<img src=x onerror=alert(1)>',mode:'__proto__'};
+ const h=pbBoot({'fretlab-builder-v1':JSON.stringify(bad)});
+ assert.equal(h.run('JSON.stringify([builder.items,builder.beats,builderMeter()])'),'[[{"degree":0},{"degree":1},{"chord":"Am"}],4,4]');
+ h.run("builderPick('pc',99);builderPick('q','__proto__');builderPick('bass','x');builderAddChord('<img>');builderAddChord(\"C');alert(1)//\");builderSet('meter','9');builderSetLength(0,'<img>');builderSetBass(0,40);builderPreset('constructor');builderTranspose(5);builderAdd(99);builderSelect(50)");
+ assert.equal(h.run('JSON.stringify([builder.items.length,builderPicked,builderSel,builder.key])'),'[3,{"pc":0,"q":"","bass":-1},null,0]');
+ for(const lang of ['en','vi']){h.run(`uiLang='${lang}';builderSel=0`);const html=h.run('builderPage()');assert.doesNotMatch(html,/<img|undefined|NaN/);assert.match(html,/&lt;img/);}
+});
+test('Builder page shows timeline, suggestions and analysis in both languages',()=>{
+ const {run}=pbBoot();run('builderPreset("g-jazz");builderSel=1');
+ const en=run('builderPage()');
+ for(const text of [/Suggested next chords/,/Safe: chords of the key/,/Colourful/,/Adventurous/,/data-fold="builder-analysis"/,/data-fold="builder-subs"/,/data-fold="builder-picker"/,/data-fold="builder-timing"/,/V13/,/Voice leading to/])assert.match(en,text);
+ run("uiLang='vi'");const vi=run('builderPage()');
+ for(const text of [/Gợi ý hợp âm tiếp theo/,/An toàn/,/Phân tích hợp âm/,/Thay thế hợp âm/,/Chuyển tông/,/Lưu vào Bài hát/])assert.match(vi,text);
+});
+test('Builder playback schedules each chord for its own length on the audio clock and stops',()=>{
+ const {run,ctx}=pbBoot();const sounds=[],clicks=[],timers=new Set();let now=10,id=0;
+ ctx.setTimeout=()=>{timers.add(++id);return id};ctx.clearTimeout=t=>timers.delete(t);ctx.audio=()=>({get currentTime(){return now}});
+ ctx.clickSound=(accent,when)=>{clicks.push([accent,when]);return ()=>{}};ctx.pbSound=(label,dur,when)=>sounds.push([label,dur,when]);
+ run("builderSound=(c,dur,when)=>pbSound(c.label,dur,when);page='builder';builder.items=[{chord:'C',beats:2},{chord:'G',beats:.5},{chord:'Am',beats:1.5}];builder.beats=4;builder.bpm=60;builder.loop=false;builder.metronome=true;builderPlay()");
+ for(let i=0;i<300&&run('builderPlaying');i++){now+=.025;run('builderPump()');}
+ assert.equal(run('builderPlaying'),false,'stops after one pass without loop');assert.equal(run('builderTimer'),null);
+ assert.deepEqual(sounds.map(s=>s[0]),['C','G','Am']);
+ assert.deepEqual(sounds.map(s=>+(s[2]-sounds[0][2]).toFixed(3)),[0,2,2.5]);
+ assert.deepEqual(sounds.map(s=>+s[1].toFixed(2)),[1.96,.49,1.47]);
+ assert.deepEqual(clicks.map(c=>[c[0],+(c[1]-sounds[0][2]).toFixed(3)]),[[true,0],[false,1],[false,2],[false,3]]);
+ run('builder.loop=true;builderPlay()');now+=4.1;run('builderPump()');assert.equal(run('builderPlaying'),true);
+ run('builderSet("bpm",90)');assert.equal(run('builderPlaying'),false,'a change stops playback');
+});
+test('Every chord name the songbook can show has a Vietnamese translation',()=>{
+ const {run}=pbBoot();
+ assert.equal(run("uiLang='vi';Object.values(songExtendedQualities).map(x=>x.name).filter(n=>viTranslate(n)===n).join()"),'');
+});
+test('Solo Builder takes split bars it can time exactly and refuses the rest',()=>{
+ const {run}=pbBoot();
+ run("builder.items=[{chord:'C',beats:2},{chord:'G',beats:2},{chord:'Am',beats:3},{chord:'F',beats:1},{chord:'C',beats:8}];builder.beats=4");
+ assert.equal(run('JSON.stringify(builderSoloBars())'),'["C G","Am Am Am F","C","C"]');
+ run("builder.items=[{chord:'C',beats:.5},{chord:'G',beats:3.5}]");
+ assert.equal(run('builderSoloBars()'),null);run("uiLang='en'");assert.match(run('builderPage()'),/gsSoloFromBuilder\(\)" disabled/);
 });

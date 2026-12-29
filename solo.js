@@ -299,6 +299,7 @@ function sbOpenCaged(){gsStop();cgRoot=sb.key;cgQuality=sb.mode;cgForm=0;go('cag
 const sbSongMeter=['This song does not use 4 beats per bar, so it was not turned into a solo: that would change its timing. Solo Builder writes 4/4 only.','Bài này không dùng 4 phách mỗi ô nhịp nên chưa được chuyển thành solo, vì làm vậy sẽ đổi nhịp điệu. Công cụ solo chỉ viết nhịp 4/4.'];
 const sbSongUnreadable=['Some chart lines cannot be timed for a solo: a chord is unreadable, or a bar holds more than four chords.','Một số dòng hợp âm không thể chia nhịp cho solo: có hợp âm không đọc được, hoặc một ô nhịp có hơn bốn hợp âm.'];
 const sbBuilderMeter=['Solo Builder writes 4/4 only. Set 4 beats per bar to build a solo from this progression.','Công cụ solo chỉ viết nhịp 4/4. Đặt 4 phách mỗi ô nhịp để tạo solo từ vòng này.'];
+const sbBuilderSplit=['Solo Builder takes at most four equal chords in a bar. Use chord lengths of one beat or more to build a solo from this progression.','Công cụ solo nhận tối đa bốn hợp âm bằng nhau mỗi ô. Đặt độ dài hợp âm từ một phách trở lên để tạo solo từ vòng này.'];
 // The song's bars exactly as the songbook times them: chords in one bar share it, others take a bar each.
 function sbSongBars(song,transpose=0){
  if(song.beats!==4)return {bars:[],reason:sbSongMeter};
@@ -327,8 +328,8 @@ function gsSoloFromSong(){
  if(sbImportSong(song,songTranspose))go('solo');else if(sbNote)toast(gsT(...sbNote));
 }
 function gsSoloFromBuilder(){
- if(builder.beats!==4){sbNote=sbBuilderMeter;gsRender();return;}
- const chords=builder.items.map(x=>builderEntry(x).raw);
+ const chords=builderSoloBars();
+ if(!chords){if(builder.items.length){sbNote=builderMeter()===4?sbBuilderSplit:sbBuilderMeter;gsRender();}return;}
  if(sbImport(chords,{title:'',key:builder.key,mode:['minor','dorian','phrygian','locrian'].includes(builder.mode)?'minor':'major',position:null,bpm:flNumber(builder.bpm,30,240,90,true)})){sbNote=null;go('solo');}
  else toast(gsT('Add a chord to your progression first.','Hãy thêm hợp âm vào vòng trước.'));
 }
