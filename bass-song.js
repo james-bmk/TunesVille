@@ -194,7 +194,7 @@ function bsDraw(){
  else{
   let n=-1;for(let i=0;i<bsLine.events.length&&bsLine.events[i].at<=tick;i++)n=i;
   bsShow(bsSegmentAt(tick));
-  if(n!==bsLit){bsLit=n;bsLight(n);const e=bsLine.events[n];if(status&&e)status.textContent=e.name+' · '+names.bass[e.s]+' '+bfT('string, fret ','dây, ngăn ')+e.f;}
+  if(n!==bsLit){bsLit=n;bsLight(n);const e=bsLine.events[n];if(status&&e)status.textContent=e.name+' · '+bsPlace(e.s,e.f);}
  }
  if(typeof requestAnimationFrame==='function')bsFrame=requestAnimationFrame(bsDraw);
 }
@@ -307,6 +307,7 @@ function bsHear(n){const e=bsLine?.events[n];if(!e)return;bsPause();bfStop(false
 
 // ---------- View ----------
 const bsEsc=s=>escapeHTML(s);
+const bsPlace=(s,f)=>bfT(names.bass[s]+' string, fret '+f,'dây '+names.bass[s]+', ngăn '+f);
 const bsRoleName=e=>e.approach?bfT('Approach note','Nốt dẫn'):e.role==='root'?bfT('Bass note','Nốt bass'):e.role==='chord'?bfT('Chord tone','Nốt hợp âm'):e.role==='passing'?bfT('Passing note','Nốt lướt'):bfT('Scale note','Nốt âm giai');
 const bsClass=e=>e.role==='root'?'root':e.role==='chord'?'chord':e.role==='passing'?'passing':'scale';
 // Numbered fretboard for one chord: each fret shows the order in which it is first played.
@@ -320,7 +321,7 @@ function bsNeck(segment){
   for(const f of cols){
    const k=s+'-'+f,n=notes.findIndex(x=>x.s===s&&x.f===f),e=notes[n],isTarget=target&&target.s===s&&target.f===f,pc=bfMod(tuning.bass[s]+f);
    const next=isTarget?bsSong.chords[segment.next].c:null,name=e?e.name:next?next.bassName:'';
-   const label=names.bass[s]+' '+bfT('string, fret ','dây, ngăn ')+f+(name?', '+name:', '+songNames[pc])+(e?', '+bfT('note ','nốt ')+order.get(k):'')+(isTarget?', '+bfT('next target','nốt đích kế tiếp'):'');
+   const label=bsPlace(s,f)+(name?', '+name:', '+songNames[pc])+(e?', '+bfT('note ','nốt ')+order.get(k):'')+(isTarget?', '+bfT('next target','nốt đích kế tiếp'):'');
    h+='<button type="button" class="bf-fret '+(e?'on '+bsClass(e):'')+(isTarget?' bs-target':'')+'" data-bs-cell="'+k+'" aria-label="'+bsEsc(label)+'" onclick="'+(e?'bsHear('+(segment.first+n)+')':'bfHear('+(tuning.bass[s]+f)+')')+'">'+
     (e?'<span class="bf-dot"><strong>'+bsEsc(e.name)+'</strong><small>'+order.get(k)+(isTarget?' →':'')+'</small></span>':isTarget?'<span class="bs-ring"><strong>'+bsEsc(name)+'</strong><small>→</small></span>':'')+'</button>';
   }
@@ -333,7 +334,7 @@ function bsBeats(segment){
   const count=Math.floor((entry.start+at)/bsBeat)%bsSong.meter+1;
   const inside=notes.map((n,i)=>[n,segment.first+i]).filter(([n])=>n.at-segment.start>=at&&n.at-segment.start<at+bsBeat);
   const fill=segment.fillFrom!==null&&at>=segment.fillFrom;
-  cells.push('<div class="bs-beat'+(fill?' bs-fill':'')+'"><span class="bs-count">'+count+(fill?' · fill':'')+'</span>'+inside.map(([n,i])=>'<button type="button" class="bs-note '+bsClass(n)+(bsLine.groove==='shuffle'?(n.len===8?' bs-long':' bs-short'):'')+'" data-bs-ev="'+i+'" onclick="bsHear('+i+')" aria-label="'+bsEsc(bfT('Beat ','Phách ')+count+', '+n.name+', '+names.bass[n.s]+' '+bfT('string, fret ','dây, ngăn ')+n.f+', '+bsRoleName(n))+'"><strong>'+bsEsc(n.name)+'</strong><small>'+names.bass[n.s]+n.f+'</small></button>').join('')+'</div>');
+  cells.push('<div class="bs-beat'+(fill?' bs-fill':'')+'"><span class="bs-count">'+count+(fill?' · fill':'')+'</span>'+inside.map(([n,i])=>'<button type="button" class="bs-note '+bsClass(n)+(bsLine.groove==='shuffle'?(n.len===8?' bs-long':' bs-short'):'')+'" data-bs-ev="'+i+'" onclick="bsHear('+i+')" aria-label="'+bsEsc(bfT('Beat ','Phách ')+count+', '+n.name+', '+bsPlace(n.s,n.f)+', '+bsRoleName(n))+'"><strong>'+bsEsc(n.name)+'</strong><small>'+names.bass[n.s]+n.f+'</small></button>').join('')+'</div>');
  }
  return '<div class="bs-beats">'+cells.join('')+'</div>';
 }
