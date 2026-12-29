@@ -1454,3 +1454,12 @@ test('Accompaniment easiest setting keeps two different styles to compare',()=>{
   assert.equal(run("paPrefs.pattern+':'+paPrefs.other+':'+paPrefs.level"),expected+':easy',pattern+'/'+other);
  }
 });
+test('Play Along and Accompaniment pick up a transposition changed on the other page',()=>{
+ const {run}=boot(),keys=name=>run(`${name}S.transpose+':'+${name}Song.chords[0].label`);
+ run("go('accompany');go('bassplay')");assert.equal(keys('bs'),'0:C');
+ run("go('accompany');paTranspose(2);go('bassplay')");assert.equal(keys('bs'),'2:D','piano to bass');
+ run("bsTranspose(-1);go('accompany')");assert.equal(keys('pa'),'1:C♯','bass to piano');
+ run("paTranspose(-1);go('bassplay')");assert.equal(keys('bs'),'0:C','back to the original key');
+ // Changing language redraws the page without leaving it, and keeps the key.
+ run("bsTranspose(3);setUiLanguage('vi')");assert.equal(run('bsS.transpose'),3);
+});

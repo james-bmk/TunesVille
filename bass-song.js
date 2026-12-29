@@ -28,6 +28,7 @@ let bsPrefs={...bsDefaults};
 try{bsPrefs=bsCleanPrefs(JSON.parse(localStorage.getItem(bsPrefsKey)||'null'))}catch{}
 function bsSavePrefs(){try{localStorage.setItem(bsPrefsKey,JSON.stringify(bsPrefs))}catch{}}
 // Session state: what is open and anything handed over from another page. Never stored as is.
+// `fresh` re-reads a song's saved key.
 let bsS={id:'',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0};
 
 // ---------- Song data ----------
@@ -251,6 +252,9 @@ function bsToggle(){
 // Hidden tabs slow timers down, which would leave gaps, so playback pauses instead.
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&bsState==='playing')bsPause()});
 
+// Called when the page is left: the song's saved key may change elsewhere, so it is read again next time.
+function bsLeave(){bsStop();bsS.fresh=true;}
+
 // ---------- Links with other tools ----------
 function bsOpen(id,handover={}){
  bsStop();bsS={id,transpose:handover.transpose||0,bpm:handover.bpm??null,meter:handover.meter??null,from:0,to:null,sel:handover.sel||0};
@@ -429,7 +433,8 @@ const bsSelect=(id,label,change,options)=>'<div class="field"><label for="bs-'+i
 const bsCheck=(key,label)=>'<label class="check"><input type="checkbox" id="bs-'+key+'" '+(bsPrefs[key]?'checked':'')+' onchange="bsSet(\''+key+'\',this.checked)"> '+label+'</label>';
 function bsPage(){
  if(bsState==='stopped'||!bsLine){
-  if(!bsS.id){const song=songAll().find(s=>'song:'+s.id===bsPrefs.source);bsS.id=bsPrefs.source;if(song)bsS.transpose=loadSongTranspose(song);}
+  if(!bsS.id){bsS.id=bsPrefs.source;bsS.fresh=true;}
+  if(bsS.fresh){const song=songAll().find(s=>'song:'+s.id===bsS.id);if(song)bsS.transpose=loadSongTranspose(song);bsS.fresh=false;}
   bsBuild();
  }
  const t=bfT,data=bsSong,chords=data.chords,id=data.id;bsShown=-1;
