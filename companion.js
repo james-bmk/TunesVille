@@ -1,11 +1,7 @@
 'use strict';
 // Piano Companion: voicings, voice leading, two-hand guide and reverse chord finder.
 // Bilingual text lives here (see cpT); vi.js skips .cp-content. Selections are saved in cpKey_.
-const cpQualities={...songQualities,
- add11:{name:'Added eleventh',ints:[0,4,7,17],labels:['1','3','5','11']},'69':{name:'Six-nine',ints:[0,4,7,9,14],labels:['1','3','5','6','9']},
- '7b9':{name:'Dominant flat ninth',ints:[0,4,7,10,13],labels:['1','3','5','♭7','♭9']},'7#9':{name:'Dominant sharp ninth',ints:[0,4,7,10,15],labels:['1','3','5','♭7','♯9']},
- '11':{name:'Dominant eleventh',ints:[0,7,10,14,17],labels:['1','5','♭7','9','11']},m11:{name:'Minor eleventh',ints:[0,3,7,10,14,17],labels:['1','♭3','5','♭7','9','11']},
- '13':{name:'Dominant thirteenth',ints:[0,4,7,10,14,21],labels:['1','3','5','♭7','9','13']},maj13:{name:'Major thirteenth',ints:[0,4,7,11,14,21],labels:['1','3','5','7','9','13']},m13:{name:'Minor thirteenth',ints:[0,3,7,10,14,21],labels:['1','♭3','5','♭7','9','13']}};
+const cpQualities={...songQualities,...songExtendedQualities};
 const cpViNames={'':'Trưởng',m:'Thứ','5':'Hợp âm quãng 5','6':'Sáu trưởng',m6:'Sáu thứ','7':'Bảy át',maj7:'Bảy trưởng',m7:'Bảy thứ',mmaj7:'Thứ bảy trưởng',sus2:'Treo quãng 2',sus4:'Treo quãng 4','7sus4':'Bảy át treo 4',dim:'Giảm',dim7:'Bảy giảm',m7b5:'Bảy nửa giảm',aug:'Tăng',add9:'Thêm quãng 9',madd9:'Thứ thêm quãng 9','9':'Chín át',maj9:'Chín trưởng',m9:'Chín thứ',add11:'Thêm quãng 11','69':'Sáu-chín','7b9':'Bảy át giáng 9','7#9':'Bảy át thăng 9','11':'Mười một át',m11:'Mười một thứ','13':'Mười ba át',maj13:'Mười ba trưởng',m13:'Mười ba thứ'};
 const cpGroups=[['Triads','Hợp âm ba',['','m','dim','aug','5']],['Suspended','Hợp âm treo',['sus2','sus4','7sus4']],['Sixth & added','Sáu & nốt thêm',['6','m6','69','add9','madd9','add11']],['Sevenths','Hợp âm bảy',['7','maj7','m7','mmaj7','m7b5','dim7']],['Extensions','Hợp âm mở rộng',['9','maj9','m9','7b9','7#9','11','m11','13','maj13','m13']]];
 const cpVoicingTypes={close:['Close','Hẹp','Chord tones stacked as near to each other as possible.','Các nốt hợp âm xếp gần nhau nhất có thể.'],open:['Open','Mở','The second-lowest note moves up an octave, which adds space.','Nốt trầm thứ hai được đưa lên một quãng tám, tạo độ thoáng.'],shell:['Shell','Khung (shell)','Only the root, 3rd and 7th (or 6th): the notes that name the chord.','Chỉ nốt gốc, quãng 3 và quãng 7 (hoặc 6): những nốt xác định hợp âm.'],spread:['Spread','Trải rộng','Root and 5th low in the left hand, colour tones higher in the right.','Tay trái chơi nốt gốc và quãng 5 ở dưới, tay phải chơi nốt màu ở trên.'],rootless:['Rootless','Không nốt gốc','The root is left out. Use it when a bass player or your other hand covers the root.','Bỏ nốt gốc. Dùng khi người chơi bass hoặc tay còn lại đã chơi nốt gốc.']};
@@ -35,7 +31,7 @@ const cpT=(en,vi)=>uiLang==='vi'?vi:en;
 const cpMod=n=>((n%12)+12)%12;
 function cpChord(pc,q){
  const quality=cpQualities[q],name=songNames[pc];
- return {raw:name+q,rootName:name,pc,q,bass:pc,bassName:name,label:name+q.replace(/b/g,'♭').replace(/#/g,'♯').replace(/^69$/,'6/9'),...quality,pcs:quality.ints.map(i=>(pc+i)%12)};
+ return {raw:name+q,rootName:name,pc,q,bass:pc,bassName:name,label:name+songQualitySuffix(q),...quality,pcs:quality.ints.map(i=>(pc+i)%12)};
 }
 const cpQName=q=>cpT(cpQualities[q].name,cpViNames[q]);
 const cpDegree=(c,m)=>c.labels[c.pcs.indexOf(cpMod(m))]||'';

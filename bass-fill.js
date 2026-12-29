@@ -122,7 +122,7 @@ function bfPreset(i){const charts=['Dm7 | Fmaj7 | G7 | Cmaj7','C | G | Am | F','
 function bfFromBuilder(){
  const entries=builder.items.map(builderEntry).map(e=>e.quality?.label).filter(Boolean);
  if(!bfApply(entries.join(' | '),bfT('Progression builder','Vòng hợp âm'))) {toast(bfT('Create at least two chords first.','Hãy tạo ít nhất hai hợp âm trước.'));return}
- bf.key=builder.key;bf.mode=builder.mode;bf.bpm=builder.bpm;bf.beats=builder.beats===3?3:4;bfPersist();bfgOpenClassic();go('bassfill')
+ bf.key=builder.key;bf.mode=builder.mode;bf.bpm=builder.bpm;bf.beats=builderMeter()===3?3:4;bfPersist();bfgOpenClassic();go('bassfill')
 }
 function bfFromSong(){
  const s=songCurrent();if(!s)return;
