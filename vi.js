@@ -14,6 +14,16 @@ Instruments|Nhạc cụ
 TunesVille Home|Trang chủ TunesVille
 Music Studio|Phòng nhạc
 Keyboard|Bàn phím
+Chord Companion|Bạn đồng hành hợp âm
+CAGED|CAGED
+Solo Builder|Tạo câu solo
+Chord shapes, fingerings and smooth changes.|Thế bấm, ngón tay và chuyển hợp âm mượt.
+Find one chord in five places on the neck.|Tìm một hợp âm ở năm vị trí trên cần đàn.
+Build and practise original solo phrases.|Tạo và tập các câu solo nguyên bản.
+Build a guitar solo|Tạo câu solo guitar
+This song does not use 4 beats per bar, so it was not turned into a solo: that would change its timing. Solo Builder writes 4/4 only.|Bài này không dùng 4 phách mỗi ô nhịp nên chưa được chuyển thành solo, vì làm vậy sẽ đổi nhịp điệu. Công cụ solo chỉ viết nhịp 4/4.
+Some chart lines cannot be timed for a solo: a chord is unreadable, or a bar holds more than four chords.|Một số dòng hợp âm không thể chia nhịp cho solo: có hợp âm không đọc được, hoặc một ô nhịp có hơn bốn hợp âm.
+Solo Builder writes 4/4 only. Set 4 beats per bar to build a solo from this progression.|Công cụ solo chỉ viết nhịp 4/4. Đặt 4 phách mỗi ô nhịp để tạo solo từ vòng này.
 Progressions|Vòng hợp âm
 Guitar tools|Công cụ guitar
 Bass tools|Công cụ bass
@@ -517,7 +527,7 @@ function viTranslate(s){
  return s.replace(t,v);
 }
 for(const line of 'Theory|Nhạc lý\nMusic theory|Nhạc lý ứng dụng\nUnderstand modes, chord relationships and the interactive circle of fifths.|Hiểu các mode, quan hệ hợp âm và vòng tròn quãng 5 tương tác.\nUnderstand this scale|Hiểu âm giai này\nExplore key relationships|Xem quan hệ tông'.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
-const viSkip='.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
+const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
 function viText(node){
  const parent=node.parentElement;if(!parent||parent.closest(viSkip))return;
  const old=viTexts.get(node),now=node.nodeValue,original=old&&now===old.translated?old.original:now;
@@ -548,7 +558,7 @@ function setUiLanguage(lang){
  uiLang=lang==='vi'?'vi':'en';try{localStorage.setItem('fretlab-lang-v1',uiLang)}catch{}
  document.documentElement.lang=uiLang;
  document.querySelectorAll('[data-ui-lang]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.uiLang===uiLang)));
- if(typeof page!=='undefined'&&(page==='theory'||page==='bassfill'||page==='companion')){if(page==='bassfill')bfStop(false);render();}
+ if(typeof page!=='undefined'&&(page==='theory'||page==='bassfill'||page==='companion'||page==='gchords'||page==='caged'||page==='solo')){if(page==='bassfill')bfStop(false);render();}
  viApply(document.getElementById('app'));viApply(document.getElementById('toast'));
 }
 function initUiLanguage(){
