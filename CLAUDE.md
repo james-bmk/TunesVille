@@ -1,11 +1,12 @@
-# FretLab project instructions
+# TunesVille (repository: fretlab) project instructions
 
-FretLab is a public, static guitar, bass and piano learning studio for beginners and improving players.
+TunesVille — Music Studio is a public, static guitar, bass and piano learning studio for beginners and improving players.
 There is no backend, account system or build step. Read `SECURITY.md` for the release checklist and
 defense layers; its rules apply to every change.
 
 ## Modules and source structure
-Navigation is defined by `navs` in `app.js`. Root files are the production source.
+Routes are defined by `navs` and the three instrument workspaces (Bass, Piano, Guitar) by `workspaces` in `app.js`.
+Shared modules take their instrument from the active workspace. Root files are the production source.
 
 | Module | Main files |
 | --- | --- |
@@ -18,6 +19,7 @@ Navigation is defined by `navs` in `app.js`. Root files are the production sourc
 | Theory | `theory.js`, `theory-guide.js` |
 | Vietnamese localization | `vi.js` |
 | Shared input guards | `safety.js` |
+| Design system (loaded last), disclosure `fold()` helper | `tunesville.css`, `app.js` |
 | Page, CSP, script order | `index.html` |
 | Regression tests and CI | `tests/stability.test.cjs`, `.github/workflows/stability.yml` |
 
@@ -36,8 +38,10 @@ Navigation is defined by `navs` in `app.js`. Root files are the production sourc
   chord and scale logic already in the module. Do not add a parallel implementation.
 
 ## Design and responsive UI
-- Dark theme with gold and mint accents. Use the variables in `style.css` `:root`
-  (`--bg`, `--card`, `--line`, `--txt`, `--muted`, `--accent` gold, `--mint`, `--danger`), not new colors.
+- Cyber Minimal: dark, spacious, thin borders; glow only on selected or playing notes. Use the `style.css` `:root`
+  variables (`--bg` #090B14, `--card` #121626, `--accent` #A89AFF, `--mint` chord tones #65CBD7,
+  `--scale` scale tones #7088F5, `--warn` target/warning #F0BB70), not new colors. Never rely on color alone.
+- Beginner-first: purpose, 2-4 essential controls, the instrument or task, playback, then `fold()` panels.
 - Reuse existing classes and components. System font stack; no web fonts or CDNs.
 - Check phone (360px), tablet, desktop and short landscape layouts. Keep touch targets usable,
   focus outlines visible, and `aria-*` labels on controls.
@@ -65,7 +69,7 @@ authorization. Use original or public-domain examples. Users' own imports stay o
 - Never commit API keys, tokens, credentials or user songbooks. Frontend code cannot keep secrets.
 - Preserve stored data: `localStorage` keys `fretlab-data-v1`, `fretlab-songbook-v1`,
   `fretlab-songbook-recovery-*`, `fretlab-builder-v1`, `fretlab-bass-fill-v1`, `fretlab-bass-genre-v1`, `fretlab-bass-guide-slow-v1`, `fretlab-bass-editor-v1`, `fretlab-bass-editor-fill-*`, `fretlab-bass-editor-draft-*`, `fretlab-bass-editor-migrated-v1`, `fretlab-bass-editor-recovery-*`, `fretlab-bass-editor-hidden-*`, `fretlab-lang-v1`,
-  `fretlab-companion-v1`,
+  `fretlab-companion-v1`, `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
   and IndexedDB `fretlab-chordonomicon-v1`. Never rename, clear or change their shape without a
   backward-compatible migration that keeps the original recoverable.
 

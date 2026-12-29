@@ -7,7 +7,7 @@
 .bfe-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:6px}
 .bfe-slot{display:grid;gap:3px;text-align:center;min-height:68px;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--card2);color:var(--txt);padding:6px 3px}
 .bfe-slot strong{overflow-wrap:anywhere}.bfe-slot small{font-size:11px;color:var(--muted)}
-.bfe-slot.root strong{color:var(--accent)}.bfe-slot.chord strong{color:var(--mint)}.bfe-slot.scale strong{color:#84b9ff}.bfe-slot.passing strong{color:#c6a3ef}
+.bfe-slot.root strong{color:var(--accent)}.bfe-slot.chord strong{color:var(--mint)}.bfe-slot.scale strong{color:#849fff}.bfe-slot.passing strong{color:#c9cede}
 .bfe-slot.selected{border-color:var(--accent);outline:2px solid var(--accent);outline-offset:-2px}.bfe-slot.landing{border-style:dashed}.bfe-playing{background:var(--accent)!important;color:var(--bg)!important}.bfe-playing strong,.bfe-playing small{color:var(--bg)!important}
 .bfe-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.bfe-actions button{min-height:44px}
 .bfe-actions button:disabled{opacity:.45;cursor:not-allowed}

@@ -708,3 +708,126 @@ test('Custom editor discarded draft version stays hidden and is not adopted by a
  // The tab that owns it still restores it on reload.
  a.run('bfePageHide()');const again=boot({},shared,session);again.run('bfeInit()');assert.equal(again.run('bfeState.draft.slots[0].f'),8);
 });
+// --- TunesVille: three instrument workspaces and progressive disclosure ---
+test('three instrument workspaces preset the instrument in every shared module',()=>{
+ const {run,app}=boot();
+ for(const [hub,w] of [['pianohub','piano'],['guitarhub','guitar'],['basshub','bass']]){
+  run(`go('${hub}')`);
+  assert.equal(run('workspace'),w);assert.equal(run('songInstrumentMode()'),w);assert.equal(run('builder.instrument'),w);assert.equal(run('tgInstrument'),w);
+  if(w!=='piano'){assert.equal(run('inst'),w);assert.equal(run('data.instrument'),w);}
+  const bar=app.innerHTML.slice(app.innerHTML.indexOf('class="mobilebar"'));
+  assert.deepEqual([...bar.matchAll(/data-workspace="(\w+)"/g)].map(m=>m[1]),['bass','piano','guitar']);
+ }
+ assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','songs','builder','theory','ear'],guitar:['fretboard','songs','builder','theory','ear']}));
+});
+test('previous routes and cross-module links keep working and follow the instrument; the logo returns Home',()=>{
+ const {run,app}=boot();
+ for(const p of ['today','fretboard','piano','companion','songs','builder','bassfill','theory','ear']){run(`go('${p}')`);assert.equal(run('page'),p);}
+ assert.match(app.innerHTML,/class="brand" onclick="go\('today'\)"/);
+ run("go('guitarhub');theoryFromScale(2,'Dorian');thInstrument('piano')");assert.equal(run('page+workspace'),'pianopiano');
+ run("thInstrument('bass')");assert.equal(run('page+workspace+inst'),'fretboardbassbass');
+ run("go('pianohub');builderSaveSong()");assert.equal(run('page+songInstrumentMode()'),'songspiano');
+ run("go('pianohub');go('ear')");assert.doesNotMatch(run('earPage()'),/value="strings"/);assert.equal(run('earMode'),'interval');
+});
+test('advanced settings start collapsed and stay open across re-renders',()=>{
+ const {run}=boot();
+ const panels=()=>run("page='fretboard',fretPage()")+run("page='piano',pianoPage()")+run('cpVoicingView()')+run('builderPage()')+run('earPage()')+run('songsPage()');
+ const before=panels();
+ for(const id of ['fret-more','piano-more','cp-voicing','cp-quality','builder-custom','ear-more','song-import']){
+  assert.match(before,new RegExp('data-fold="'+id+'"><summary>'),id+' should start closed');
+  run(`foldState['${id}']=true`);assert.match(panels(),new RegExp('data-fold="'+id+'" open>'),id);
+ }
+});
+test('beginner entry points are named clearly in both languages',()=>{
+ const {run}=boot();
+ for(const [lang,tabs,bass] of [['en',['Play Chords','Smooth Chord Changes','Play with Two Hands','Identify a Chord'],['Learn Bass Fills','Create Your Own Fill','Practice Chord Changes']],['vi',['Chơi hợp âm','Chuyển hợp âm mượt','Chơi bằng hai tay','Nhận diện hợp âm'],['Học câu fill','Tự tạo câu fill','Luyện đổi hợp âm']]]){
+  run('uiLang='+JSON.stringify(lang));for(const name of tabs)assert.ok(run('cpPage()').includes(name),name);for(const name of bass)assert.ok(run('bfPage()').includes(name),name);
+ }
+ for(const text of ['Understand what you play.','Or start with a goal','Play and learn','Songs and listening','Keyboard','Progressions','Import and backup','More settings'])assert.notEqual(run(`uiLang='vi',viTranslate(${JSON.stringify(text)})`),text,text);
+});
+test('switching instruments keeps saved songs and progress under the same storage keys',()=>{
+ const songs=JSON.stringify([{id:'my-1',title:'Old Song',artist:'',key:'C',bpm:80,beats:4,chart:'| C | G |'}]);
+ const {run,storage}=boot({'fretlab-songbook-v1':songs,'fretlab-data-v1':JSON.stringify({instrument:'bass',ear:{correct:3,total:5}})});
+ run("go('pianohub');go('songs');go('guitarhub');go('basshub');go('today')");
+ assert.equal(storage.get('fretlab-songbook-v1'),songs);assert.equal(run('data.ear.correct'),3);assert.equal(run('userSongs[0].title'),'Old Song');
+ assert.ok([...storage.keys()].every(k=>k.startsWith('fretlab-')),[...storage.keys()].join());
+});
+test('changing instrument or page stops playback',()=>{
+ const {run}=boot();
+ run("var stops=0;var timers=new Set();var n=0;setTimeout=fn=>{timers.add(++n);return n};clearTimeout=id=>timers.delete(id);playNote=()=>{};highlight=()=>{};audio=()=>({})");
+ run("go('basshub');go('fretboard');playSeq([[0,1],[0,2]],60)");assert.equal(run('seqPlaying'),true);
+ run("go('guitarhub')");assert.equal(run('seqPlaying'),false);assert.equal(run('seqTimers.length'),0);
+ run("go('builder');builderSound=()=>{};builderPlay()");assert.equal(run('builderPlaying'),true);
+ run("go('pianohub')");assert.equal(run('builderPlaying'),false);assert.equal(run('builderTimer'),null);
+ run("go('ear');pianoSound=()=>{};playEar();pianoVoices.add({stop(){stops++}});go('basshub')");assert.equal(run('stops'),1);assert.equal(run('seqTimers.length'),0);
+});
+// --- Navigation must not write over another tab's data ---
+test('a stale tab navigating between instruments never rewrites a progression saved in another tab',()=>{
+ const shared=new Map(),a=boot({},shared),b=boot({},shared);
+ b.run("builderAdd(0);builderAdd(4);builderTitle('Saved in tab B')");
+ const saved=shared.get('fretlab-builder-v1');
+ assert.equal(JSON.parse(saved).title,'Saved in tab B');assert.equal(JSON.parse(saved).items.length,b.run('builder.items.length'));
+ assert.notEqual(a.run('JSON.stringify(builder.items)'),b.run('JSON.stringify(builder.items)'),'tab A must really be stale');
+ a.run('cancelAnimationFrame=()=>{}');
+ for(const step of ["go('basshub')","go('guitarhub')","go('pianohub')","go('builder')","switchInst('bass')","go('today')"]){a.run(step);assert.equal(shared.get('fretlab-builder-v1'),saved,step);}
+});
+test('a stale tab switching guitar and bass keeps the scores and sessions saved in another tab',()=>{
+ const shared=new Map([['fretlab-data-v1',JSON.stringify({instrument:'guitar',ear:{correct:1,total:2}})]]),a=boot({},shared),b=boot({},shared);
+ b.run("go('ear');answerEar(earQ.answer);answerEar(earQ.answer);earSelected=null;answerEar(earQ.answer);data.sessions.push({date:'2026-12-29',minutes:5,kind:'Technique',instrument:'guitar',time:1});save()");
+ const saved=JSON.parse(shared.get('fretlab-data-v1'));assert.equal(saved.ear.total,4);
+ a.run('cancelAnimationFrame=()=>{}');
+ for(const [step,instrument] of [["go('basshub')",'bass'],["go('guitarhub')",'guitar'],["switchInst('bass')",'bass'],["go('pianohub')",'bass'],["go('guitarhub');go('ear')",'guitar']]){
+  a.run(step);
+  assert.deepEqual(JSON.parse(shared.get('fretlab-data-v1')),saved,step);
+  assert.equal(a.run('inst'),instrument,step);
+ }
+});
+// --- Home shortcuts give shared modules one consistent instrument ---
+const context=run=>run('JSON.stringify([workspace,songInstrumentMode(),builder.instrument,tgInstrument])');
+test('every Home goal shortcut opens with one consistent instrument context',()=>{
+ for(const saved of ['guitar','bass'])for(const [p,w] of [['fretboard',saved],['songs',saved],['builder',saved],['theory',saved],['ear',saved],['companion','piano'],['bassfill','bass']]){
+  const {run,app}=boot({'fretlab-data-v1':JSON.stringify({instrument:saved}),'fretlab-builder-v1':JSON.stringify({instrument:'piano',items:[]})});
+  run(`go('today');go('${p}')`);
+  assert.equal(context(run),JSON.stringify([w,w,w,w]),saved+' saved, Home to '+p);
+  assert.match(app.innerHTML,new RegExp('class="crumb">'+w[0].toUpperCase()+w.slice(1)+' / '),p);
+ }
+});
+test('instrument choices made inside a module survive returning Home',()=>{
+ const {run}=boot();
+ run("go('today');go('builder');builderSet('instrument','piano');go('today');go('builder')");
+ assert.equal(run('builder.instrument'),'piano');
+ run("go('songs');setSongInstrument('bass');go('today');go('songs')");assert.equal(run('songInstrumentMode()'),'bass');
+ run("go('theory');tgInstrument='piano';go('today');go('theory')");assert.equal(run('tgInstrument'),'piano');
+});
+test('opening a fretboard from Theory in a stale tab keeps newer scores and sessions',()=>{
+ for(const ins of ['guitar','bass']){
+  const shared=new Map(),a=boot({},shared),b=boot({},shared);
+  b.run("go('ear');answerEar(earQ.answer);earSelected=null;answerEar(earQ.answer)");const saved=shared.get('fretlab-data-v1');
+  a.run(`go('theory');thInstrument('${ins}')`);
+  assert.equal(a.run('page+inst+workspace'),'fretboard'+ins+ins);assert.equal(shared.get('fretlab-data-v1'),saved,ins);
+  assert.equal(boot({},shared).run('inst'),ins);
+ }
+});
+test('choosing an instrument never reads or writes learning data, so a concurrent update cannot be lost',()=>{
+ const shared=new Map(),a=boot({},shared),b=boot({},shared),used=[];
+ const {getItem,setItem}=a.ctx.localStorage;
+ // Another tab saves a new score in the middle of any access this tab makes to the progress record.
+ const otherTab=key=>{if(key!=='fretlab-data-v1')return;used.push(key);b.run('data.ear.total++;save()')};
+ a.ctx.localStorage.getItem=k=>{const v=getItem(k);otherTab(k);return v};
+ a.ctx.localStorage.setItem=(k,v)=>{otherTab(k);setItem(k,v)};
+ b.run('data.ear.total=7;save()');a.run('cancelAnimationFrame=()=>{}');
+ for(const step of ["go('basshub')","go('guitarhub')","switchInst('bass')","go('theory');thInstrument('guitar')"])a.run(step);
+ assert.deepEqual(used,[]);assert.equal(JSON.parse(shared.get('fretlab-data-v1')).ear.total,7);
+ assert.equal(shared.get('fretlab-instrument-v1'),'guitar');
+});
+test('the instrument preference stays backward compatible with older saved data',()=>{
+ const old=JSON.stringify({instrument:'bass',ear:{correct:3,total:5}});
+ for(const [seed,want] of [[{'fretlab-data-v1':old},'bass'],[{'fretlab-data-v1':old,'fretlab-instrument-v1':'guitar'},'guitar'],[{'fretlab-data-v1':old,'fretlab-instrument-v1':'__proto__'},'bass']]){
+  const {run,storage}=boot(seed);
+  assert.equal(run('inst+data.instrument'),want+want);assert.equal(run('data.ear.correct'),3);assert.equal(storage.get('fretlab-data-v1'),old);
+ }
+});
+test('small-screen styles never remove actions: Use in editor, octave buttons and Find root stay reachable',()=>{
+ const css=fs.readFileSync(path.join(root,'tunesville.css'),'utf8');
+ for(const selector of ['.bfg-quick .btn','.piano-board-head','.shape-panel .fret-board-top'])assert.ok(!css.includes(selector+'{display:none}'),selector);
+});

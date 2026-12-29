@@ -1,8 +1,8 @@
 'use strict';
 // A degree-based progression editor: scale chords transpose with the key; custom chord symbols stay fixed.
 const builderModes={
- major:{steps:[0,2,4,5,7,9,11],roman:['I','ii','iii','IV','V','vi','vii°'],tri:['','m','m','','','m','dim'],seven:['maj7','m7','m7','maj7','7','m7','m7b5'],presets:[['pop','I – V – vi – IV',[0,4,5,3]],['jazz','ii – V – I',[1,4,0]],['classic','I – IV – V – I',[0,3,4,0]],['soul','vi – IV – I – V',[5,3,0,4]]]},
- minor:{steps:[0,2,3,5,7,8,10],roman:['i','ii°','III','iv','v','VI','VII'],tri:['m','dim','','m','m','',''],seven:['m7','m7b5','maj7','m7','m7','maj7','7'],presets:[['minorPop','i – VI – III – VII',[0,5,2,6]],['minorLoop','i – iv – v – i',[0,3,4,0]],['minorSoul','i – VII – VI – VII',[0,6,5,6]]]}
+ major:{steps:[0,2,4,5,7,9,11],roman:['I','ii','iii','IV','V','vi','vii°'],tri:['','m','m','','','m','dim'],seven:['maj7','m7','m7','maj7','7','m7','m7b5'],presets:[['pop','I – V – vi – IV',[0,4,5,3]],['jazz','ii – V – I',[1,4,0]],['classic','I – IV – V – I',[0,3,4,0]],['soul','vi – IV – I – V',[5,3,0,4]],['ballad','I – vi – IV – V',[0,5,3,4]]]},
+ minor:{steps:[0,2,3,5,7,8,10],roman:['i','ii°','III','iv','v','VI','VII'],tri:['m','dim','','m','m','',''],seven:['m7','m7b5','maj7','m7','m7','maj7','7'],presets:[['minorPop','i – VI – III – VII',[0,5,2,6]],['minorLoop','i – iv – v – i',[0,3,4,0]],['minorSoul','i – VII – VI – VII',[0,6,5,6]],['minorRise','i – iv – VII – III',[0,3,6,2]]]}
 };
 Object.assign(builderModes,{
  dorian:{steps:[0,2,3,5,7,9,10],roman:['i','ii','♭III','IV','v','vi°','♭VII'],tri:['m','m','','','m','dim',''],seven:['m7','m7','maj7','7','m7','m7b5','maj7'],presets:[['modal','i – IV – i – IV',[0,3,0,3]]]},
@@ -44,8 +44,8 @@ function builderSet(k,v){
 }
 function builderToggle(k,v){builder[k]=!!v;builderPersist()}
 function builderTitle(v){builder.title=String(v).slice(0,100);builderPersist()}
-function builderPreset(){
- const id=$('#builderPreset')?.value,p=builderModes[builder.mode].presets.find(x=>x[0]===id);if(!p)return;
+function builderPreset(id){
+ const p=builderModes[builder.mode].presets.find(x=>x[0]===id);if(!p)return;
  builderStop(false);builder.items=p[2].map(degree=>({degree}));builderMessage='Preset loaded.';builderChanged();
 }
 function builderAdd(degree){
@@ -67,28 +67,27 @@ function builderClear(){if(builder.items.length&&!uiConfirm('Clear this progress
 function builderPage(){
  const mode=builderModes[builder.mode],entries=builder.items.map(builderEntry),palette=mode.roman.map((_,i)=>builderChordAt(i));
  const selected=entries[builderActive],seconds=entries.length*builder.beats*60/builder.bpm;
- return `${heading('CHORD WORKSHOP','Progression builder','Build a chord loop in any key, listen to it, then save it to your songbook.')}
- <section class="card builder-settings"><div class="builder-controls">
- <div class="field"><label for="builderKey">Key / root note</label><select id="builderKey" onchange="builderSet('key',this.value)">${opts(rootNames.map((n,i)=>[i,n]),builder.key)}</select></div>
- <div class="field"><label for="builderMode">Scale / mode</label><select id="builderMode" onchange="builderSet('mode',this.value)">${opts([['major','Major'],['minor','Natural minor'],...['dorian','phrygian','lydian','mixolydian','locrian'].map(m=>[m,cap(m)])],builder.mode)}</select></div>
- <div class="field"><label for="builderVoicing">Chord type</label><select id="builderVoicing" onchange="builderSet('voicing',this.value)">${opts([['tri','Triads (3 notes)'],['seven','Seventh chords (4 notes)']],builder.voicing)}</select></div>
- <div class="field"><label for="builderInstrument">Instrument sound</label><select id="builderInstrument" onchange="builderSet('instrument',this.value)">${opts([['piano','Piano'],['guitar','Guitar'],['bass','Bass (root notes)']],builder.instrument)}</select></div></div><div class="actions" style="margin-top:12px">${button('Explore key relationships','theoryFromBuilder()','secondary')}<button class="btn secondary" onclick="bfFromBuilder()" ${entries.length<2?'disabled':''}>Build bass fills</button></div></section>
- <div class="builder-layout section">
- <section class="card builder-palette"><div class="section-title"><h2>Chords in this key</h2><span class="tag">${escapeHTML(builderKeyLabel())}</span></div><p>Tap a chord to add it to your progression. Roman numerals show its place in the scale.</p>
- <div class="builder-chord-grid">${palette.map((p,i)=>`<button class="builder-chord" type="button" onclick="builderAdd(${i})" aria-label="Add ${escapeHTML(p.quality.label)}"><span class="builder-roman">${p.roman}</span><strong>${escapeHTML(p.quality.label)}</strong><span class="builder-plus">+</span><small>${escapeHTML(p.quality.pcs.map(pc=>songSpell(p.quality,pc)).join(' · '))}</small></button>`).join('')}</div>
+ return `${heading('','Progressions','Tap chords to build a loop, then press play.')}
+ <div class="builder-layout">
+ <section class="card builder-palette"><div class="builder-key field"><label for="builderKey">Key</label><select id="builderKey" onchange="builderSet('key',this.value)">${opts(rootNames.map((n,i)=>[i,n]),builder.key)}</select></div>
+ <h2>Chords in this key <span class="tag">${escapeHTML(builderKeyLabel())}</span></h2>
+ <div class="builder-chord-grid">${palette.map((p,i)=>`<button class="builder-chord" type="button" onclick="builderAdd(${i})" aria-label="Add ${escapeHTML(p.quality.label)}"><strong>${escapeHTML(p.quality.label)}</strong><span class="builder-roman">${p.roman}</span></button>`).join('')}</div>
+ <h3 class="builder-presets-title">Common progressions</h3><div class="builder-presets">${mode.presets.map(p=>`<button type="button" class="btn ghost smallbtn" onclick="builderPreset('${p[0]}')">${p[1]}</button>`).join('')}</div>
+ <p class="small">Loading a preset replaces the current loop.</p>
+ ${fold('builder-custom','Customize scale and chords',`<div class="builder-controls"><div class="field"><label for="builderMode">Scale / mode</label><select id="builderMode" onchange="builderSet('mode',this.value)">${opts([['major','Major'],['minor','Natural minor'],...['dorian','phrygian','lydian','mixolydian','locrian'].map(m=>[m,cap(m)])],builder.mode)}</select></div>
+ <div class="field"><label for="builderVoicing">Chord type</label><select id="builderVoicing" onchange="builderSet('voicing',this.value)">${opts([['tri','Triads (3 notes)'],['seven','Seventh chords (4 notes)']],builder.voicing)}</select></div></div>
  <div class="builder-inline field"><label for="builderCustom">Add a custom chord</label><div class="builder-input-row"><input type="text" id="builderCustom" maxlength="30" placeholder="e.g. Bbmaj7, Am7, G/B" onkeydown="if(event.key==='Enter'){event.preventDefault();builderAddCustom()}"><button type="button" class="btn secondary" onclick="builderAddCustom()">Add chord</button></div></div>
- <p class="small">Scale chords follow changes to key and mode. Custom chords stay as written.</p>
- <div class="builder-inline field"><label for="builderPreset">Start from a preset</label><div class="builder-input-row"><select id="builderPreset">${opts(mode.presets.map(p=>[p[0],p[1]]),mode.presets[0][0])}</select><button type="button" class="btn secondary" onclick="builderPreset()">Load preset</button></div></div>
- <p class="small">Loading a preset replaces the current loop.</p></section>
+ <p class="small">Scale chords follow changes to key and mode. Custom chords stay as written. Roman numerals show a chord's place in the scale.</p>`)}</section>
  <section class="card builder-arrange"><div class="section-title"><h2>Your progression</h2><button type="button" class="linkbtn" onclick="builderClear()" ${entries.length?'':'disabled'}>Clear</button></div>
  <div class="builder-count">${entries.length} / 32 <span>chords</span> · ${Math.round(seconds)} <span>sec</span></div>
  <div class="builder-sequence">${entries.length?entries.map((e,i)=>`<div class="builder-slot ${builderActive===i?'active':''}" data-builder-index="${i}"><button type="button" class="builder-slot-note" onclick="builderPreview(${i})" aria-label="Hear ${escapeHTML(e.quality.label)}"><small>${i+1} · ${escapeHTML(e.roman)}</small><strong>${escapeHTML(e.quality.label)}</strong><span>${escapeHTML(e.quality.pcs.map(pc=>songSpell(e.quality,pc)).join(' · '))}</span></button><div class="builder-slot-tools"><button type="button" onclick="builderMove(${i},-1)" aria-label="Move chord earlier" ${i===0?'disabled':''}>‹</button><button type="button" onclick="builderMove(${i},1)" aria-label="Move chord later" ${i===entries.length-1?'disabled':''}>›</button><button type="button" onclick="builderRemove(${i})" aria-label="Remove chord">×</button></div></div>`).join(''):'<div class="builder-empty">Choose chords from the palette to build your loop.</div>'}</div>
- <p class="small">Tap a chord to hear it. Use the controls to reorder or remove chords.</p>
- <div class="builder-transport"><div class="builder-transport-settings"><div class="field"><label for="builderBpm">Tempo (BPM)</label><input type="number" min="40" max="220" id="builderBpm" value="${builder.bpm}" onchange="builderSet('bpm',this.value)"></div><div class="field"><label for="builderBeats">Beats per chord</label><select id="builderBeats" onchange="builderSet('beats',this.value)">${opts([2,3,4,6,8],builder.beats)}</select></div></div>
- <div class="builder-checks"><label><input type="checkbox" ${builder.loop?'checked':''} onchange="builderToggle('loop',this.checked)"> Loop</label><label><input type="checkbox" ${builder.metronome?'checked':''} onchange="builderToggle('metronome',this.checked)"> Beat click</label></div>
+ <div class="builder-transport">
  <div class="builder-play-actions"><button type="button" class="btn" id="builderPlay" onclick="builderPlay()" ${entries.length?'':'disabled'}>${builderPlaying?'Stop playback':'Play progression'}</button><button type="button" id="builderStop" class="btn secondary" onclick="builderStop()" ${builderPlaying||builderActive>=0?'':'disabled'}>Stop</button></div>
- <div class="builder-now" id="builderNow" role="status">${selected?escapeHTML(selected.quality.label)+' · '+escapeHTML(selected.quality.pcs.map(pc=>songSpell(selected.quality,pc)).join(' · ')):'Ready to play'}</div></div>
+ <div class="builder-now" id="builderNow" role="status">${selected?escapeHTML(selected.quality.label)+' · '+escapeHTML(selected.quality.pcs.map(pc=>songSpell(selected.quality,pc)).join(' · ')):'Ready to play'}</div>
+ <div class="builder-transport-settings"><div class="field"><label for="builderBpm">Tempo (BPM)</label><input type="number" min="40" max="220" id="builderBpm" value="${builder.bpm}" onchange="builderSet('bpm',this.value)"></div><div class="field"><label for="builderBeats">Beats per chord</label><select id="builderBeats" onchange="builderSet('beats',this.value)">${opts([2,3,4,6,8],builder.beats)}</select></div><div class="field"><label for="builderInstrument">Instrument sound</label><select id="builderInstrument" onchange="builderSet('instrument',this.value)">${opts([['piano','Piano'],['guitar','Guitar'],['bass','Bass (root notes)']],builder.instrument)}</select></div></div>
+ <div class="builder-checks"><label><input type="checkbox" ${builder.loop?'checked':''} onchange="builderToggle('loop',this.checked)"> Loop</label><label><input type="checkbox" ${builder.metronome?'checked':''} onchange="builderToggle('metronome',this.checked)"> Beat click</label></div></div>
  <div class="builder-save"><div class="field"><label for="builderTitle">Progression name</label><input maxlength="100" id="builderTitle" value="${escapeHTML(builder.title)}" oninput="builderTitle(this.value)" placeholder="e.g. My first jazz loop"></div><button type="button" class="btn secondary" onclick="builderSaveSong()" ${entries.length?'':'disabled'}>Save to Songs</button><p class="small">Open the saved song to practise the chord shapes on guitar, bass or piano.</p></div>
+ <div class="actions">${button('Explore key relationships','theoryFromBuilder()','ghost')}<button class="btn ghost" onclick="bfFromBuilder()" ${entries.length<2?'disabled':''}>Build bass fills</button></div>
  <p id="builderMessage" class="feedback" role="status">${escapeHTML(builderMessage)}</p></section></div>`;
 }
 function builderStopAudio(){for(const voice of builderVoices){try{voice()}catch{}}builderVoices.clear()}
@@ -154,7 +153,7 @@ function builderSaveSong(){
  if(!builder.items.length)return;
  const name=builder.title.trim()||builderKeyLabel()+' progression',chords=builder.items.map(x=>builderEntry(x).raw);
  const rows=[];for(let i=0;i<chords.length;i+=4)rows.push('| '+chords.slice(i,i+4).join(' | ')+' |');
- const id='progression-'+Date.now().toString(36),song={id,title:name,artist:'FretLab progression',key:(rootNames[builder.key]+(['minor','dorian','phrygian','locrian'].includes(builder.mode)?'m':'')).replace('♯','#').replace('♭','b'),bpm:builder.bpm,beats:builder.beats,level:'Custom',style:'My song',description:'Created in Progression builder. Each chord lasts one bar.',chart:'# Progression\n'+rows.join('\n')};
+ const id='progression-'+Date.now().toString(36),song={id,title:name,artist:'TunesVille progression',key:(rootNames[builder.key]+(['minor','dorian','phrygian','locrian'].includes(builder.mode)?'m':'')).replace('♯','#').replace('♭','b'),bpm:builder.bpm,beats:builder.beats,level:'Custom',style:'My song',description:'Created in Progression builder. Each chord lasts one bar.',chart:'# Progression\n'+rows.join('\n')};
  userSongs.push(song);if(!songPersist()){userSongs.pop();return;}
  builderStop(false);songInstrument=builder.instrument;go('songs');openSong(id);toast('Progression saved to Songs.');
 }
