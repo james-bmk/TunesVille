@@ -3,16 +3,16 @@
 // Run from the repository root: node --test tests/stability.test.cjs
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict'),{test}=require('node:test');
 const root=path.resolve(__dirname,'..');
-function boot(seed={},sharedStorage=null,locks=null){
+function boot(seed={},sharedStorage=null,session=null){
  const storage=sharedStorage||new Map(Object.entries(seed));const app={innerHTML:''},toast={textContent:'',classList:{add(){},remove(){}}};
- const ctx=vm.createContext({navigator:locks?{locks}:undefined,console,structuredClone,TextDecoder,TextEncoder,URL,Blob,setTimeout,clearTimeout,queueMicrotask,window:{innerWidth:390,scrollTo(){},scrollY:0},document:{querySelector:s=>s==='#app'?app:s==='#toast'?toast:null,querySelectorAll:()=>[],addEventListener(){},getElementById(){return null}},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v))}});
+ const ctx=vm.createContext({sessionStorage:session?{getItem:k=>session.get(k)??null,setItem:(k,v)=>session.set(k,String(v))}:undefined,console,structuredClone,TextDecoder,TextEncoder,URL,Blob,setTimeout,clearTimeout,queueMicrotask,window:{innerWidth:390,scrollTo(){},scrollY:0},document:{querySelector:s=>s==='#app'?app:s==='#toast'?toast:null,querySelectorAll:()=>[],addEventListener(){},getElementById(){return null}},localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>{storage.delete(k)},key:i=>[...storage.keys()][i]??null,get length(){return storage.size}}});
  const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
  for(const m of index.matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"><\/script>/g)){
   let code=fs.readFileSync(path.join(root,m[1]),'utf8');
   if(m[1]==='app.js')code=code.replace(/render\(\);\s*initUiLanguage\(\);\s*$/,'');
   vm.runInContext(code,ctx,{filename:m[1]});
  }
- return {run:code=>vm.runInContext(code,ctx),storage,app};
+ return {run:code=>vm.runInContext(code,ctx),ctx,storage,app};
 }
 test('all nine pages render in English and Vietnamese with damaged local state',()=>{
  const seed={'fretlab-data-v1':JSON.stringify({instrument:'bad',done:null,sessions:[null],ear:{correct:999,total:1},goal:{}}),'fretlab-builder-v1':JSON.stringify({items:[{degree:100,chord:'Am7'},{degree:2},{chord:'Cconstructor'}],mode:'__proto__',bpm:'NaN'}),'fretlab-companion-v1':JSON.stringify({tab:'x',root:99,quality:'__proto__',type:'constructor',seq:[null,{pc:-1,q:'m'}],locks:7,picked:'no'}),'fretlab-bass-fill-v1':JSON.stringify({chart:'Am7 | D7',mode:'constructor',style:'__proto__',position:2.5,variation:1.2,key:0.5})};
@@ -308,45 +308,88 @@ test('Custom editor playback invokes existing bass sound only for entered notes,
  run('played=[];bfePlay();bfStop(false);while(pending.length)pending.shift()()');assert.equal(run('played.length'),1);assert.equal(run('bfPlaying'),false);
 });
 
+// Saved fills live one per key, so concurrent tabs never rewrite a shared list.
+const fills=storage=>[...storage].filter(([k])=>k.startsWith('fretlab-bass-editor-fill-')).map(([,v])=>JSON.parse(v)).sort((a,b)=>a.id-b.id);
 test('Custom editor stale tab autosaves preserve other saved fills and reject stale overwrites',()=>{
  const shared=new Map(),a=boot({},shared),b=boot({},shared);
  a.run('bfeInit();confirm=()=>true');b.run('bfeInit();confirm=()=>true');
  a.run("bfePut(0,8);bfeDraftName('A');bfeSave()");
  b.run("bfePut(0,9);bfeDraftName('B');bfeSave()");
- assert.equal(JSON.parse(shared.get('fretlab-bass-editor-v1')).saved.length,2);
+ assert.equal(fills(shared).length,2);
  assert.equal(a.run('bfeState.draft.slots[0].f'),8);
- a.run("bfePut(0,10)");assert.equal(JSON.parse(shared.get('fretlab-bass-editor-v1')).saved.length,2);
+ a.run("bfePut(0,10)");assert.equal(fills(shared).length,2);
  b.run('bfeLoad(1);bfePut(0,11);bfeSave()');
  a.run('bfeSave()');assert.match(a.run('bfeMessage'),/changed in another tab/);
- assert.equal(JSON.parse(shared.get('fretlab-bass-editor-v1')).saved[0].draft.slots[0].f,11);
- a.run('bfeSave(true)');assert.equal(JSON.parse(shared.get('fretlab-bass-editor-v1')).saved.length,3);
+ assert.equal(fills(shared)[0].draft.slots[0].f,11);
+ a.run('bfeSave(true)');assert.equal(fills(shared).length,3);
  b.run('bfeDelete(1)');a.run('bfePut(0,12)');
- assert.equal(JSON.parse(shared.get('fretlab-bass-editor-v1')).saved.some(x=>x.id===1),false);
+ assert.equal(fills(shared).some(x=>x.id===1),false);
 });
-test('Custom editor serializes overlapping writes from two tabs using Web Locks',async()=>{
- const shared=new Map();let tail=Promise.resolve(),inLock=false,count=0;
- const locks={request(name,fn){assert.equal(name,'fretlab-bass-editor-v1');const job=tail.then(()=>{assert.equal(inLock,false);inLock=true;count++;try{return fn()}finally{inLock=false}});tail=job.catch(()=>{});return job}};
- const a=boot({},shared,locks),b=boot({},shared,locks);
- a.run("bfeInit();bfePut(0,8);bfeDraftName('A');bfeSave()");
- b.run("bfeInit();bfePut(0,9);bfeDraftName('B');bfeSave()");
- await tail;
- const saved=JSON.parse(shared.get('fretlab-bass-editor-v1')).saved;
- assert.deepEqual(saved.map(x=>x.draft.name),['A','B']);assert.ok(count>=6);
- assert.equal(a.run('bfeState.draft.name'),'A');assert.equal(b.run('bfeState.draft.name'),'B');
+test('Custom editor keeps both fills when another tab writes in the middle of a save, without Web Locks',()=>{
+ const shared=new Map(),a=boot({},shared),b=boot({},shared);
+ a.run("bfeInit();bfePut(0,8);bfeDraftName('A')");b.run("bfeInit();bfePut(0,9);bfeDraftName('B')");
+ // Tab B saves after A has read the library and before A writes.
+ a.run('var write=bfeWriteFill,hook=null;bfeWriteFill=(id,d)=>{hook?.();hook=null;return write(id,d)}');
+ const race=code=>{a.ctx.other=()=>b.run(code);a.run('hook=other;bfeSave()')};
+ race('bfeSave()');
+ assert.deepEqual(fills(shared).map(x=>x.draft.name).sort(),['A','B']);
+ b.run('bfeSync()');assert.equal(b.run('new Set(bfeState.saved.map(x=>x.id)).size'),2);
+ // Both tabs open the same fill and save different edits at the same moment.
+ a.run("confirm=()=>true;bfeSync();bfeLoad(bfeState.saved.find(x=>x.draft.name==='A').id);bfePut(0,10)");
+ b.run("confirm=()=>true;bfeSync();bfeLoad(bfeState.saved.find(x=>x.draft.name==='A').id);bfePut(0,11)");
+ race('bfeSave()');
+ assert.deepEqual(fills(shared).filter(x=>x.draft.name==='A').map(x=>x.draft.slots[0].f).sort(),[10,11]);
 });
-test('Custom editor backs up invalid JSON and partially unreadable library before replacement, blocks unsafe repair',()=>{
+test('Custom editor never rewrites unreadable stored data',()=>{
  const key='fretlab-bass-editor-v1',raw='{"draft":';
  const a=boot({[key]:raw});a.run('bfeInit();bfePut(0,8)');
- assert.ok([...a.storage].some(([k,v])=>k.startsWith('fretlab-bass-editor-recovery-')&&v===raw));
- assert.equal(a.run('bfeRecoveryNotice'),true);
+ assert.equal(a.storage.get(key),raw);assert.match(a.run('bfeStatusText()'),/could not be read/);
  const b=boot({[key]:raw});b.run("localStorage.setItem=()=>{throw Error('quota')};bfeInit();bfePut(0,8)");
  assert.equal(b.storage.get(key),raw);assert.equal(b.run('bfeStorageError'),true);
  const c=boot();c.run("bfeInit();bfePut(0,8);bfeDraftName('Keep');bfeSave()");
- const valid=JSON.parse(c.storage.get(key));valid.saved.push({id:2,draft:{...valid.saved[0].draft,name:'Unsupported',current:'invalid'}});
- const partial=JSON.stringify(valid),d=boot({[key]:partial});d.run('bfeInit();bfePut(0,9)');
- assert.equal(JSON.parse(d.storage.get(key)).saved.length,1);
- assert.ok([...d.storage].some(([k,v])=>k.startsWith('fretlab-bass-editor-recovery-')&&v===partial));
+ const good=fills(c.storage)[0],bad='fretlab-bass-editor-fill-2-bad',unsupported=JSON.stringify({id:2,draft:{...good.draft,current:'invalid'}});
+ c.storage.set(bad,unsupported);c.storage.set('fretlab-bass-editor-draft-bad','{');
+ const d=boot({},c.storage);d.run("confirm=()=>true;bfeInit();bfePut(0,9);bfeSave();bfeDelete(1)");
+ assert.equal(d.storage.get(bad),unsupported);assert.equal(d.storage.get('fretlab-bass-editor-draft-bad'),'{');
+ assert.match(d.run('bfeStatusText()'),/could not be read/);
 });
+test('Custom editor imports the single-key library once and keeps the original',()=>{
+ const key='fretlab-bass-editor-v1',draft={name:'Old',current:'C',next:'G',slots:[{kind:'note',s:0,f:3}]};
+ const raw=JSON.stringify({draft,saved:[{id:4,draft}],activeId:4}),a=boot({[key]:raw});
+ a.run('bfeInit();confirm=()=>true');assert.equal(a.run('bfeState.activeId'),4);assert.equal(a.run('bfeState.draft.name'),'Old');
+ a.run('bfeDelete(4)');const b=boot({},a.storage);b.run('bfeInit()');
+ assert.equal(b.run('bfeState.saved.length'),0);assert.equal(b.storage.get(key),raw);
+});
+test('Custom editor restores each tab\'s own unsaved draft after reload and offers drafts from closed tabs',()=>{
+ const shared=new Map(),sa=new Map(),sb=new Map(),a=boot({},shared,sa),b=boot({},shared,sb);
+ a.run("bfeInit();bfePut(0,8);bfeDraftName('Draft A')");b.run("bfeInit();bfeDraftName('Draft B');bfePut(0,9)");
+ const again=boot({},shared,sa);again.run('bfeInit()');
+ assert.equal(again.run('bfeState.draft.name'),'Draft A');assert.equal(again.run('bfeState.draft.slots[0].f'),8);
+ // Tab B is gone and a new tab starts: every draft is still reachable.
+ const fresh=boot({},shared,new Map());fresh.run('confirm=()=>true;bfeInit()');
+ const names=()=>fresh.run('JSON.stringify([bfeState.draft.name,...bfeOtherDrafts.map(x=>x.draft.name)].sort())');
+ assert.match(names(),/Draft A/);assert.match(names(),/Draft B/);
+ assert.match(fresh.run('bfePage()'),/Unsaved drafts from other tabs/);
+ const other=fresh.run('bfeOtherDrafts[0].draft.name');fresh.run('bfeOpenDraft(0)');
+ assert.equal(fresh.run('bfeState.draft.name'),other);assert.match(names(),/Draft A/);assert.match(names(),/Draft B/);
+});
+test('Custom editor duplicated tab cannot remove the original tab\'s draft',()=>{
+ const shared=new Map(),session=new Map(),a=boot({},shared,session);a.run('bfeInit();bfePut(0,8)');
+ const copy=boot({},shared,new Map(session));copy.run('bfeInit()');assert.equal(copy.run('bfeState.draft.slots[0].f'),8);
+ a.run('bfeStorageChanged({key:bfeDraftPrefix+bfeTab})');copy.run('bfePut(0,9)');
+ const frets=[...shared].filter(([k])=>k.startsWith('fretlab-bass-editor-draft-')).map(([,v])=>JSON.parse(v).draft.slots[0].f).sort();
+ assert.deepEqual(frets,[8,9]);
+});
+test('Use in editor is offered by both guide views and editor transitions stay in sync',()=>{
+ const {run}=boot();
+ for(const [lang,label] of [['en','Use in editor'],['vi','Dùng trong editor']])for(const view of ['guide','classic']){
+  run('uiLang='+JSON.stringify(lang)+';bfg.view='+JSON.stringify(view));
+  assert.ok(run('bfPage()').includes('onclick="bfeFromGuide()">'+label+'<'),lang+' '+view);
+ }
+ run("bfApply('Dm7 | G7 | Cmaj7');bfeInit();bfeUseTransition(2)");
+ assert.equal(run('bfSelected'),2);assert.equal(run('bfeState.draft.current'),'Cmaj7');
+});
+
 test('Custom editor Undo and Redo preserve name, rename keeps history and grid conversions retain duration',()=>{
  const {run,storage}=boot();
  run("bfeInit();bfePut(0,8);bfeDraftName('My name');bfeUndo()");
@@ -380,4 +423,220 @@ test('Custom editor actually plays the same note duration after refining the gri
  var drain=()=>{while(pending.length)pending.shift()()};
  bfePlay();drain();var original=sounded[0][1];sounded=[];bfeSetting('division',4);bfePlay();drain()`);
  assert.equal(run('sounded.length'),1);assert.equal(run('sounded[0][1]'),run('original'));
+});
+
+test('Short guide exercises reuse the planner and land on the real bass across all twelve roots',()=>{
+ const {run}=boot();
+ const count=run(`(()=>{let count=0;for(let root=0;root<12;root++)for(const q of ['', 'm', '7', 'maj7','m7b5','sus4','aug']){
+  const c=parseSongChord(songNames[root]+q+'/'+songNames[(root+2)%12]),next=parseSongChord(songNames[(root+5)%12]+'7/'+songNames[(root+9)%12]);
+  for(const genre of Object.keys(bfgGenres))for(const beats of [3,4]){
+   const base={...bfDefault,key:root,beats,position:root%2?0:12,division:2,loop:true,late:true,click:true},before=JSON.stringify(base);
+   const e=bfgExample({c,next},{genre},base,false),n=e.notes;
+   if(n.length!==beats+1||n[0].pc!==c.bass||n.at(-1).pc!==next.bass||n.at(-1).label!==next.bassName)throw Error('wrong duration or slash bass '+c.label);
+   if(n.slice(0,-1).some(p=>!c.pcs.includes(p.pc)&&p.pc!==c.bass))throw Error('outside chord');
+   if(n.some(p=>p.f<0||p.f>20||p.s<0||p.s>3||tuning.bass[p.s]+p.f!==p.midi||bfMod(p.midi)!==p.pc||songPC(p.label)!==p.pc))throw Error('bad fret');
+   if(e.settings.division!==1||e.settings.loop||e.settings.click||before!==JSON.stringify(base))throw Error('changed classic settings');
+   const original=bfPlan(c,next,bfAnchor(c.bass,base.position),bfAnchor(next.bass,base.position),e.settings);
+   if(JSON.stringify(n)!==JSON.stringify(original))throw Error('not using existing planner');count++;
+  }
+ }return count})()`);
+ assert.equal(count,1680);
+ assert.ok(run(`(()=>{const e={c:parseSongChord('Dm7'),next:parseSongChord('G7')};return new Set(Object.keys(bfgGenres).map(genre=>bfgExample(e,{genre}).notes.map(p=>p.pc).join())).size})()`)>=4);
+});
+
+test('Beginner guide places numbered, audible frets ahead of closed controls and explanations in both languages',()=>{
+ const {run}=boot();
+ for(const lang of ['en','vi']){
+  run('uiLang='+JSON.stringify(lang));const html=run('bfgPage()');
+  assert.ok(html.indexOf('id="bfgTransition"')<html.indexOf('id="bfgSampleNeck"'));
+  assert.ok(html.indexOf('id="bfgGenre"')<html.indexOf('id="bfgSampleNeck"'));
+  assert.ok(html.indexOf('id="bfgSampleNeck"')<html.indexOf('id="bfgMore"'));
+  assert.match(html,/id="bfgMore" hidden/);assert.match(html,/id="bfgTheory" hidden/);
+  assert.match(html,/bfg-sample-target/);assert.match(html,/data-bf-step="4"/);
+  assert.match(html,/data-bf-cell="\d-\d+" onclick="bfHear\(\d+,-1,\d+,\d+\)"/);
+  assert.match(html,lang==='vi'?/Bắt đầu ở đây/:/Start here/);
+  assert.match(html,lang==='vi'?/Đích: bấm khi đổi hợp âm/:/Target: play when the chord changes/);
+  assert.match(html,lang==='vi'?/Trầm<\/small>/:/Low<\/small>/);
+  assert.match(html,lang==='vi'?/Cao<\/small>/:/High<\/small>/);
+  assert.match(html,lang==='vi'?/có thể trùng mẫu/:/some share a pattern/);
+ }
+ run("bfgToggleSection('more')");assert.doesNotMatch(run('bfgPage()'),/id="bfgMore" hidden/);
+ run("bfgSet('level','advanced')");assert.doesNotMatch(run('bfgPage()'),/id="bfgTheory" hidden/);
+ run("bfgSet('level','beginner')");assert.match(run('bfgPage()'),/id="bfgTheory" hidden/);
+});
+
+test('Slow preference persists on a separate key and keeps all prior settings intact',()=>{
+ const oldFill=JSON.stringify({chart:'Dm7 | G/B',bpm:40,beats:3,position:5}),oldGenre=JSON.stringify({genre:'jazz',level:'beginner',density:'busy',tonic:'auto'});
+ const {run,storage}=boot({'fretlab-bass-fill-v1':oldFill,'fretlab-bass-genre-v1':oldGenre});
+ const initial=run('JSON.stringify(bfgExample().notes)');run('bfgSetSlow(true)');
+ assert.equal(run('bfgExample().settings.bpm'),26);assert.equal(run('JSON.stringify(bfgExample().notes)'),initial);
+ assert.equal(storage.get('fretlab-bass-fill-v1'),oldFill);assert.equal(storage.get('fretlab-bass-genre-v1'),oldGenre);
+ const re=boot(Object.fromEntries(storage));assert.equal(re.run('bfgSlow'),true);assert.equal(re.run('bfg.genre'),'jazz');
+ re.run('bfgSetSlow(false)');assert.equal(re.run('bfgExample().settings.bpm'),40);
+ assert.equal(boot({'fretlab-bass-guide-slow-v1':'<img>'}).run('bfgSlow'),false);
+});
+
+test('Guide playback follows the visible drill, stops on chord/genre/navigation changes, and hears tapped frets',()=>{
+ const {run}=boot();
+ run(`page='bassfill';bfApply('Dm7 | G/B | C');bf.bpm=80;bf.click=true;bf.loop=true;bf.division=2;
+  var sounds=[],delays=[],timers=new Map(),timerId=0,stops=0;
+  setTimeout=(fn,ms)=>{delays.push(ms);timers.set(++timerId,fn);return timerId};
+  clearTimeout=id=>timers.delete(id);
+  audio=()=>({});stopSequence=()=>{};clickSound=()=>{throw Error('guide should not click')};
+  bfSound=(m,d)=>{sounds.push(m);bfVoiceStops.add(()=>stops++)};bfRender=()=>{};render=()=>{};
+  var drain=()=>{for(let i=0;i<20&&timers.size;i++){const [id,fn]=timers.entries().next().value;timers.delete(id);fn()}}
+ `);
+ const expected=run('bfgExample().notes.map(p=>p.midi)');
+ run('bfPlay(false);drain()');assert.deepEqual([...run('sounds')],[...expected]);assert.equal(run('bfPlaying'),false);assert.equal(run('timers.size'),0);
+ assert.ok([...run('delays')].every(d=>d===750));
+ run('sounds=[];delays=[];bfgSetSlow(true);bfPlay(false)');assert.equal(run('sounds.length'),1);assert.ok(run('delays[0]')>750);
+ run('bfSelect(1);drain()');assert.equal(run('sounds.length'),1);assert.equal(run('timers.size'),0);assert.equal(run('bfPlaying'),false);assert.ok(run('stops')>0);
+ run("bfPlay(false);bfgSet('genre','rock');drain()");assert.equal(run('timers.size'),0);
+ run("bfPlay(false);go('today');drain()");assert.equal(run('bfPlaying'),false);assert.equal(run('timers.size'),0);
+ run("page='bassfill';sounds=[];bfHear(tuning.bass[2]+7,-1,2,7)");assert.equal(run('sounds[0]'),run('tuning.bass[2]+7'));
+ run('bfgSelect(bfgEntry().c.bass)');assert.equal(run('bfMod(sounds.at(-1))'),run('bfgEntry().c.bass'));
+ run('bfStop(false)');assert.equal(run('bfVoiceStops.size'),0);
+});
+
+test('Guide explains numbered chord-tone steps, meter and target; controls precede the board',()=>{
+ const {run}=boot();
+ for(const lang of ['en','vi'])for(const beats of [3,4]){
+  run('uiLang='+JSON.stringify(lang)+';bf.beats='+beats);
+  const html=run('bfgPage()'),sample=html.slice(html.indexOf('class="card bfg-example"'),html.indexOf('class="card bfg-settings bfg-edit"'));
+  assert.ok(html.indexOf('id="bfgSampleTransport"')<html.indexOf('id="bfgSampleNeck"'));
+  assert.ok(html.indexOf('id="bfgSampleNeck"')<html.indexOf('id="bfgPickerToggle"'));
+  assert.match(sample,lang==='vi'?/Tiếp theo/:/Next note/);
+  assert.doesNotMatch(sample,/Lướt qua|Passing note|>Pass</i);
+  assert.match(sample,new RegExp('1–'+beats));
+  assert.match(sample,lang==='vi'?/phách 1 của ô nhịp sau/:/beat 1 of the next bar/);
+  assert.match(html,lang==='vi'?/Nốt lặp là các phách riêng/:/Repeated notes are separate beats/);
+ }
+ run("bfgSet('level','advanced')");assert.doesNotMatch(run('bfgPage()'),/id="bfgMore" hidden/);
+ run("bfgSet('level','intermediate')");assert.doesNotMatch(run('bfgPage()'),/id="bfgMore" hidden/);
+ run("bfgSet('level','beginner')");assert.match(run('bfgPage()'),/id="bfgMore" hidden/);
+ assert.doesNotMatch(boot({'fretlab-bass-genre-v1':'{"level":"advanced"}'}).run('bfgPage()'),/id="bfgMore" hidden/);
+});
+
+test('Guide metronome is opt-in and marks both downbeats without mutating classic settings',()=>{
+ const {run,storage}=boot();
+ run(`page='bassfill';bf.beats=3;bf.click=false;bf.bpm=80;
+  var ticks=[],sounds=[],timers=new Map(),timerId=0;
+  setTimeout=(fn,ms)=>{timers.set(++timerId,fn);return timerId};clearTimeout=id=>timers.delete(id);
+  audio=()=>({});stopSequence=()=>{};bfRender=()=>{};
+  clickSound=accent=>ticks.push(accent);bfSound=m=>sounds.push(m);
+  var drain=()=>{for(let i=0;i<20&&timers.size;i++){const [id,fn]=timers.entries().next().value;timers.delete(id);fn()}}
+ `);
+ run('bfPlay(false);drain()');assert.equal(run('ticks.length'),0);
+ run('sounds=[];bfgSetGuideClick(true);bfPlay(false);drain()');
+ assert.deepEqual([...run('ticks')],[true,false,false,true]);assert.equal(run('sounds.length'),4);
+ assert.equal(run('bf.click'),false);assert.equal(storage.has('fretlab-bass-fill-v1'),false);
+ run('ticks=[];bfPlay(false);bfgSetGuideClick(false);drain()');
+ assert.deepEqual([...run('ticks')],[true]);assert.equal(run('bfPlaying'),false);assert.equal(run('timers.size'),0);
+});
+
+test('Reference navigation is bilingual, placed immediately before the fretboard, and theory is collapsed at all levels',()=>{
+ const {run}=boot();
+ run("bfApply('Am7 | Gm7 | C7/G')");
+ for(const lang of ['en','vi'])for(const level of ['beginner','intermediate','advanced']){
+  run('uiLang='+JSON.stringify(lang)+';bfgSet("level",'+JSON.stringify(level)+')');
+  const html=run('bfgPage()'),ref=html.slice(html.indexOf('id="bfgResult"'));
+  assert.match(ref,/id="bfgPrev"[^>]*onclick="bfgMoveTransition\(-1\)"/);
+  assert.match(ref,/id="bfgNext"[^>]*onclick="bfgMoveTransition\(1\)"/);
+  assert.match(ref,/aria-describedby="bfgReferenceCurrent"/);
+  assert.match(ref,/Am7 → Gm7/);
+  assert.match(ref,/<ol class="bfg-reference-steps"><li>.*?<\/li><li>.*?<\/li><li>.*?<\/li><\/ol>/);
+  assert.match(ref,lang==='vi'?/‹ Trước.*Sau ›/:/‹ Previous.*Next ›/);
+  assert.match(ref,lang==='vi'?/Đi qua 2–3 nốt tô sáng/:/Choose 2–3 highlighted notes/);
+  assert.match(ref,/id="bfgMusicTheory" class="bfg-music-theory"\s*>/);
+  assert.ok(ref.indexOf('id="bfgPrev"')<ref.indexOf('id="bfgNeck"'));
+  const theory=ref.slice(ref.indexOf('id="bfgMusicTheory"'));
+  assert.match(theory,lang==='vi'?/Xem thêm nhạc lý/:/More music theory/);
+  assert.match(theory,lang==='vi'?/Tông và âm giai đã chọn/:/Selected key and scale/);
+  assert.match(theory,lang==='vi'?/Mode trên nốt gốc/:/Chord-root modes/);
+  assert.doesNotMatch(ref.slice(0,ref.indexOf('id="bfgMusicTheory"')),/Selected key and scale:|Tông và âm giai đã chọn:/);
+ }
+ run('document.querySelector=s=>s==="#bfgMusicTheory"?{open:true}:null');
+ assert.match(run('bfgPage()'),/id="bfgMusicTheory" class="bfg-music-theory" open/);
+});
+
+test('Previous and next wrap, synchronize the selected transition, stop sound and preserve saved settings',()=>{
+ const {run,storage}=boot();
+ run("page='bassfill';bfApply('Am7 | Gm7 | C7/G');bfRender=()=>{};bfgSelectedPc=9;bfgSelectedFret={s:0,f:5}");
+ const before=[...storage];
+ run(`var stopped=0,cancelled=0;bfPlaying=true;bfTimer=17;clearTimeout=id=>{if(id===17)cancelled++};bfVoiceStops.add(()=>stopped++);
+ bfgMoveTransition(1)`);
+ assert.equal(run('bfSelected'),1);assert.equal(run('bfgEntry().next.bassName'),'G');
+ assert.equal(run('bfPlaying'),false);assert.equal(run('bfTimer'),null);assert.equal(run('stopped'),1);assert.equal(run('cancelled'),1);
+ assert.equal(run('bfgSelectedPc'),null);assert.equal(run('bfgSelectedFret'),null);
+ assert.match(run('bfgPage()'),/value="1" selected>2\. Gm7 → C7\/G/);
+ run('bfgMoveTransition(-1);bfgMoveTransition(-1)');assert.equal(run('bfSelected'),2);
+ run('bfgMoveTransition(1);bfgMoveTransition(999)');assert.equal(run('bfSelected'),0);
+ run("page='today';bfgMoveTransition(1)");assert.equal(run('bfSelected'),0);
+ run("page='bassfill';bfgOpenClassic();bfgMoveTransition(1)");assert.equal(run('bfSelected'),0);
+ assert.deepEqual([...storage],before);
+});
+
+test('Reference rerender restores focus without scrolling, preserves horizontal offset and compensates upstream layout changes',()=>{
+ const {run}=boot();
+ run(`page='bassfill';bfApply('Am7 | Gm7 | C');
+ var newRender=false,oldNeck={scrollLeft:91},newNeck={scrollLeft:0},focused='',focusOpts=null,scrollOpts=null;
+ window.scrollY=600;window.scrollX=0;window.scrollTo=o=>{scrollOpts=o;window.scrollY=o.top};
+ document.querySelector=s=>s==='#bfgResult'?{getBoundingClientRect:()=>({top:newRender?-180:-200})}:s==='#bfgNeck'?(newRender?newNeck:oldNeck):s==='#bfgNext'||s==='#bfgPrev'?{focus:o=>{focused=s;focusOpts=o}}:null;
+ bfRender=()=>{newRender=true};bfgMoveTransition(1)`);
+ assert.equal(run('focused'),'#bfgNext');assert.equal(run('focusOpts.preventScroll'),true);
+ assert.equal(run('scrollOpts.behavior'),'instant');assert.equal(run('scrollOpts.top'),620);
+ assert.equal(run('newNeck.scrollLeft'),91);
+});
+
+test('At the page bottom a shorter reference card retains enough height to prevent scroll clamping',()=>{
+ const {run}=boot();
+ run(`page='bassfill';bfApply('C/E | E5 | Bbm7b5 | G#sus4 | Dm9');bfgSet('level','intermediate');
+ var sectionTop=800,naturalHeight=1050,style={},maxScroll=1600,focused='',scrollLeft=32;
+ window.scrollY=1600;window.scrollX=0;
+ var card={style,getBoundingClientRect:()=>({top:sectionTop-window.scrollY,height:Math.max(naturalHeight,parseFloat(style.minHeight)||0)})};
+ document.querySelector=s=>s==='#bfgResult'?card:s==='#bfgNeck'?{get scrollLeft(){return scrollLeft},set scrollLeft(v){scrollLeft=v}}:s==='#bfgNext'?{focus:()=>{focused=s}}:null;
+ var shrinkTo=922;
+ bfRender=()=>{naturalHeight=shrinkTo;style={};card.style=style;window.scrollY=Math.min(window.scrollY,maxScroll-(1050-naturalHeight))};
+ window.scrollTo=o=>{window.scrollY=Math.min(o.top,maxScroll-(1050-card.getBoundingClientRect().height))};
+ bfgMoveTransition(1)`);
+ assert.equal(run('style.minHeight'),'1050px');assert.equal(run('window.scrollY'),1600);
+ assert.equal(run('card.getBoundingClientRect().top'),-800);assert.equal(run('focused'),'#bfgNext');
+ run('shrinkTo=890;bfgMoveTransition(1)');
+ assert.equal(run('style.minHeight'),'1050px');assert.equal(run('window.scrollY'),1600);
+ run('shrinkTo=1100;bfgMoveTransition(1)');
+ assert.equal(run('style.minHeight'),undefined);assert.equal(run('window.scrollY'),1600);
+ assert.match(fs.readFileSync(path.join(root,'bass-genre.css'),'utf8'),/#bfgResult\{align-content:start\}/);
+});
+
+test('The sample provides its own navigation with distinct IDs and keeps focus and horizontal scroll',()=>{
+ const {run,storage}=boot();
+ run("page='bassfill';bfApply('Am7 | Gm7 | C7/G');bfgSet('level','beginner')");
+ for(const lang of ['en','vi']){
+  run('uiLang='+JSON.stringify(lang));const html=run('bfgPage()');
+  assert.match(html,/id="bfgSamplePrev"[^>]*onclick="bfgMoveTransition\(-1,true\)"/);
+  assert.match(html,/id="bfgSampleNext"[^>]*onclick="bfgMoveTransition\(1,true\)"/);
+  assert.match(html,/id="bfgSampleReferenceCurrent"/);
+  assert.ok(html.indexOf('id="bfgSampleNeck"')<html.indexOf('id="bfgSampleNext"'));
+  assert.ok(html.indexOf('id="bfgSampleNext"')<html.indexOf('id="bfgTheory"'));
+  assert.match(html,/id="bfgTheory" hidden/);
+ }
+ const before=[...storage];
+ run(`var selectedFocus='',sampleNeck={scrollLeft:50},cancelled=0;window.scrollY=600;
+ document.querySelector=s=>s==='.bfg-example'?{getBoundingClientRect:()=>({top:120,height:500})}:s==='#bfgSampleNeck'?sampleNeck:s==='#bfgSampleNext'?{focus:o=>{selectedFocus=s; if(!o.preventScroll)throw Error('focus scrolled')}}:null;
+ bfPlaying=true;bfVoiceStops.add(()=>cancelled++);bfRender=()=>{sampleNeck={scrollLeft:0}};
+ bfgMoveTransition(1,true)`);
+ assert.equal(run('bfSelected'),1);assert.equal(run('selectedFocus'),'#bfgSampleNext');
+ assert.equal(run('sampleNeck.scrollLeft'),50);assert.equal(run('cancelled'),1);assert.equal(run('bfPlaying'),false);
+ assert.deepEqual([...storage],before);
+});
+
+test('Scale mismatch warning remains visible outside collapsed music theory in both languages',()=>{
+ const {run}=boot();
+ run("bfApply('C7 | F');bf.key=0;bf.mode='major';bfgSet('level','intermediate')");
+ for(const lang of ['en','vi']){
+  run('uiLang='+JSON.stringify(lang));const html=run('bfgPage()'),ref=html.slice(html.indexOf('id="bfgResult"')),i=ref.indexOf('id="bfgMusicTheory"');
+  const warning=lang==='vi'?/Âm giai đã chọn thiếu nốt hợp âm:/:/The selected scale misses chord tones:/;
+  assert.match(ref.slice(0,i),warning);assert.doesNotMatch(ref.slice(i),warning);
+  assert.match(ref,/id="bfgMusicTheory" class="bfg-music-theory"\s*>/);
+ }
 });

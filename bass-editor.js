@@ -47,62 +47,109 @@ function bfeRead(raw){
   return {draft:v?.draft&&typeof v.draft==='object'?bfeSanitize(v.draft,draftDefault):draftDefault,saved,activeId:seen.has(v?.activeId)?v.activeId:null};
  }catch{return {draft:draftDefault,saved:[],activeId:null}}
 }
-// Only the open draft is tab-local. Every write reads the current saved library.
+// Storage never overwrites another tab's data, with or without Web Locks:
+//  - each saved fill version has its own immutable key; an update writes a new key, then removes
+//    only the version it was based on, so concurrent updates both survive;
+//  - each open tab autosaves its draft under its own key;
+//  - the earlier single-key library (bfeKey) is imported once and never modified.
+// Unreadable entries are left untouched in the browser.
+const bfeFillPrefix='fretlab-bass-editor-fill-',bfeDraftPrefix='fretlab-bass-editor-draft-';
+const bfeMigratedKey='fretlab-bass-editor-migrated-v1',bfeTabKey='fretlab-bass-editor-tab';
+const bfeUid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
 let bfeState=null,bfeCursor=0,bfeUndoStack=[],bfeRedoStack=[],bfeMessage='',bfeStorageError=false;
-let bfeActiveRecord=null,bfeRecoveryRaw=null,bfeRecoveryKey=null,bfeRecoveryNotice=false,bfeConflict=false,bfeDisplayedSaved=null;
+let bfeTab='',bfeDraftWritten=false,bfeUnreadable=0,bfeOtherDrafts=[],bfeConflict=false,bfeDisplayedSaved=null,bfeDisplayedDrafts=null,bfeLegacyDamaged=false;
 const bfeRecord=(state,id)=>state.saved.find(x=>x.id===id);
-const bfeFingerprint=item=>item?JSON.stringify(item):null;
-function bfeLatest(){
- try{
-  const raw=localStorage.getItem(bfeKey),state=bfeRead(raw);let damaged=false;
-  if(raw!==null){try{damaged=raw.length>180000||JSON.stringify(JSON.parse(raw))!==JSON.stringify(state)}catch{damaged=true}}
-  return {raw,state,damaged};
- }catch{bfeStorageError=true;return null}
+function bfeKeys(prefix){const out=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(prefix))out.push(k)}return out.sort()}
+function bfeParse(key){
+ const raw=localStorage.getItem(key);if(typeof raw!=='string'||raw.length>20000)return null;
+ try{const v=JSON.parse(raw);return v&&typeof v==='object'?v:null}catch{return null}
+}
+function bfeValidDraft(v){return !!v&&typeof v==='object'&&!!parseSongChord(v.current)&&!!parseSongChord(v.next)}
+function bfeReadSaved(){
+ const fallback=bfeSanitize(bfeDefault()),list=[],used=new Set();bfeUnreadable=0;
+ for(const key of bfeKeys(bfeFillPrefix)){
+  const v=bfeParse(key),draft=bfeValidDraft(v?.draft)?bfeSanitize(v.draft,fallback):null;
+  if(!draft||!draft.name||!draft.slots.some(bfeValidNote)||!Number.isInteger(v.id)||v.id<1||v.id>1000000000){bfeUnreadable++;continue}
+  list.push({id:v.id,key,draft});
+ }
+ list.sort((a,b)=>a.id-b.id||(a.key<b.key?-1:1));
+ // Two tabs may pick the same number at once. Both stay; the later one gets a free number.
+ let free=1;const taken=new Set(list.map(x=>x.id));
+ for(const x of list){if(used.has(x.id)){while(taken.has(free))free++;x.id=free;taken.add(free)}used.add(x.id)}
+ return list;
+}
+function bfeReadDrafts(){
+ const fallback=bfeSanitize(bfeDefault()),list=[];
+ for(const key of bfeKeys(bfeDraftPrefix)){
+  const v=bfeParse(key);if(!bfeValidDraft(v?.draft))continue;
+  list.push({key,draft:bfeSanitize(v.draft,fallback),activeKey:typeof v.activeKey==='string'?v.activeKey:null,at:flNumber(v.at,0,1e15,0,true)});
+ }
+ return list.sort((a,b)=>b.at-a.at);
+}
+// Copy the earlier single-key library into per-fill keys. The original stays as it was.
+function bfeMigrate(){
+ const raw=localStorage.getItem(bfeKey);if(raw===null)return null;
+ let intact=true;try{const v=JSON.parse(raw);intact=raw.length<=180000&&(!v?.saved||v.saved.length===bfeRead(raw).saved.length)}catch{intact=false}
+ const old=bfeRead(raw);
+ if(localStorage.getItem(bfeMigratedKey)===null){
+  try{
+   for(const item of old.saved){const key=bfeFillPrefix+item.id+'-v1';if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify(item))}
+   localStorage.setItem(bfeMigratedKey,'1');
+  }catch{bfeStorageError=true}
+ }
+ bfeLegacyDamaged=!intact;
+ return old;
 }
 function bfeInit(){
  if(bfeState)return;
- const latest=bfeLatest();bfeState=latest?.state||bfeRead(null);
- bfeActiveRecord=bfeFingerprint(bfeRecord(bfeState,bfeState.activeId));
-}
-function bfeRefresh(latest=bfeLatest()){
- if(!latest)return false;
- bfeState.saved=latest.state.saved;
- bfeConflict=bfeState.activeId!==null&&bfeFingerprint(bfeRecord(bfeState,bfeState.activeId))!==bfeActiveRecord;
- return true
-}
-function bfeBackup(latest){
- if(!latest.damaged)return true;
- if(bfeRecoveryRaw===latest.raw&&bfeRecoveryKey&&localStorage.getItem(bfeRecoveryKey)===latest.raw)return true;
- const prefix='fretlab-bass-editor-recovery-'+Date.now();let key=prefix,i=0;
- while(localStorage.getItem(key)!==null)key=prefix+'-'+(++i);
- localStorage.setItem(key,latest.raw);
- if(localStorage.getItem(key)!==latest.raw)throw Error('Recovery copy not saved');
- bfeRecoveryRaw=latest.raw;bfeRecoveryKey=key;bfeRecoveryNotice=true;return true;
-}
-function bfeWrite(state,latest){
+ const state={draft:bfeSanitize(bfeDefault()),saved:[],activeId:null,activeKey:null};
+ bfeTab=bfeUid();
  try{
-  if(!latest||localStorage.getItem(bfeKey)!==latest.raw)throw Error('Concurrent write');
-  bfeBackup(latest);
-  if(localStorage.getItem(bfeKey)!==latest.raw)throw Error('Concurrent write');
-  localStorage.setItem(bfeKey,JSON.stringify(state));bfeStorageError=false;return true;
+  const old=bfeMigrate();
+  state.saved=bfeReadSaved();
+  let previous=null;try{previous=sessionStorage.getItem(bfeTabKey)}catch{}
+  const drafts=bfeReadDrafts(),own=drafts.find(x=>x.key===bfeDraftPrefix+previous),start=own||drafts[0];
+  if(start){state.draft=start.draft;state.activeKey=start.activeKey}
+  else if(old){state.draft=old.draft;state.activeKey=state.saved.find(x=>x.key===bfeFillPrefix+old.activeId+'-v1')?.key||null}
+  bfeState=state;
+  // A reload moves its draft to a new key. A duplicated tab shares sessionStorage, not the key.
+  try{sessionStorage.setItem(bfeTabKey,bfeTab)}catch{}
+  if((start||old)&&bfeStoreDraft()&&own)localStorage.removeItem(own.key);
+ }catch{bfeStorageError=true;bfeState=state}
+ bfeSync();
+}
+// Re-read the library and other drafts. The open draft itself is never replaced here.
+function bfeSync(){
+ try{
+  bfeState.saved=bfeReadSaved();
+  bfeState.activeId=bfeState.saved.find(x=>x.key===bfeState.activeKey)?.id??null;
+  bfeConflict=bfeState.activeKey!==null&&bfeState.activeId===null;
+  const known=new Set([bfeState.draft,...bfeState.saved.map(x=>x.draft)].map(d=>JSON.stringify(d)));
+  bfeOtherDrafts=bfeReadDrafts().filter(x=>{
+   const text=JSON.stringify(x.draft);
+   if(x.key===bfeDraftPrefix+bfeTab||known.has(text)||!(x.draft.name||x.draft.slots.some(Boolean)))return false;
+   known.add(text);return true;
+  });
+  return true;
  }catch{bfeStorageError=true;return false}
 }
-// Serialize all editor writes across cooperating tabs when Web Locks is available
-// (HTTPS). Older browsers retain the fresh-read + conflict-check fallback.
-function bfeWithLock(fn){
- const locks=typeof navigator!=='undefined'?navigator.locks:null;
- if(!locks?.request)return fn();
- const failed=()=>{bfeStorageError=true;if(page==='bassfill'&&bfg.view==='editor'&&document.activeElement?.id!=='bfe-name')bfeRender();return false};
- try{return locks.request(bfeKey,fn).catch(failed)}catch{return failed()}
+function bfeStoreDraft(){
+ try{
+  localStorage.setItem(bfeDraftPrefix+bfeTab,JSON.stringify({draft:bfeState.draft,activeKey:bfeState.activeKey,at:Date.now()}));
+  bfeDraftWritten=true;bfeStorageError=false;return true;
+ }catch{bfeStorageError=true;return false}
 }
-function bfeStore(){return bfeWithLock(bfeStoreNow)}
-function bfeStoreNow(){
- const latest=bfeLatest();if(!bfeRefresh(latest))return false;
- // Do not persist a stale association to an externally changed/deleted record.
- const ok=bfeWrite({...bfeState,activeId:bfeConflict?null:bfeState.activeId},latest);
+function bfeStore(){
+ const ok=bfeStoreDraft();
  const el=document.querySelector('#bfeStorageStatus');if(el)el.textContent=bfeStatusText();
  return ok;
 }
+// Write one new version and verify it before the caller removes the version it replaces.
+function bfeWriteFill(id,draft){
+ const key=bfeFillPrefix+id+'-'+bfeUid(),raw=JSON.stringify({id,draft});
+ try{localStorage.setItem(key,raw);if(localStorage.getItem(key)!==raw)throw Error('Fill not saved');return key}catch{bfeStorageError=true;return null}
+}
+function bfeRemoveFill(key){try{localStorage.removeItem(key);return true}catch{bfeStorageError=true;return false}}
 function bfeFocusSelector(){
  const a=document.activeElement;if(!a)return null;
  if(/^bfe-[a-zA-Z0-9-]+$|^bfeUndo$|^bfeRedo$/.test(a.id||''))return '#'+a.id;
@@ -111,14 +158,15 @@ function bfeFocusSelector(){
  return null;
 }
 function bfeStorageChanged(event){
- if(!bfeState||event.key!==bfeKey)return;
- const before=JSON.stringify(bfeState.saved),conflict=bfeConflict;
- if(!bfeRefresh())return;
- // Other tabs' draft autosaves don't justify rerendering this tab's editor.
- if((before!==JSON.stringify(bfeState.saved)||conflict!==bfeConflict)&&page==='bassfill'&&bfg.view==='editor'&&!bfPlaying&&document.activeElement?.id!=='bfe-name')bfeRender(bfeFocusSelector())
+ if(!bfeState||(event.key!==null&&!event.key.startsWith('fretlab-bass-editor-')))return;
+ // Another tab that copied this draft must not remove the copy this tab still owns.
+ if(bfeDraftWritten&&localStorage.getItem(bfeDraftPrefix+bfeTab)===null)bfeStoreDraft();
+ const view=()=>JSON.stringify([bfeState.saved,bfeOtherDrafts.map(x=>x.draft),bfeConflict]),before=view();
+ if(!bfeSync())return;
+ if(before!==view()&&page==='bassfill'&&bfg.view==='editor'&&!bfPlaying&&!['INPUT','SELECT'].includes(document.activeElement?.tagName))bfeRender(bfeFocusSelector())
 }
 window.addEventListener?.('storage',bfeStorageChanged);
-function bfeStatusText(){return bfeMessage+(bfeRecoveryNotice?' '+bfeT('A recovery copy of unreadable data is stored in this browser. Do not clear site storage.','Đã giữ bản khôi phục dữ liệu lỗi trong trình duyệt. Không xóa dữ liệu trang.'):'')+(bfeConflict?' '+bfeT('The open saved fill changed in another tab. Save as new to keep this draft.','Fill đã lưu thay đổi ở tab khác. Chọn Lưu thành bản mới để giữ bản nháp.'):'')+(bfeStorageError?' '+bfeT('Storage unavailable; current changes may be lost on reload.','Không thể ghi bộ nhớ; thay đổi hiện tại có thể mất khi tải lại.'):'')}
+function bfeStatusText(){return bfeMessage+(bfeUnreadable||bfeLegacyDamaged?' '+bfeT('Some saved data could not be read. It is left untouched in this browser; do not clear site storage.','Có dữ liệu đã lưu không đọc được. Dữ liệu vẫn được giữ nguyên trong trình duyệt; không xóa dữ liệu trang.'):'')+(bfeConflict?' '+bfeT('The open saved fill changed in another tab. Save as new to keep this draft.','Fill đã lưu thay đổi ở tab khác. Chọn Lưu thành bản mới để giữ bản nháp.'):'')+(bfeStorageError?' '+bfeT('Storage unavailable; current changes may be lost on reload.','Không thể ghi bộ nhớ; thay đổi hiện tại có thể mất khi tải lại.'):'')}
 function bfeRender(focus){
  const scroll=document.querySelector('#bfeNeck')?.scrollLeft||0,slotScroll=document.querySelector('.bfe-slots')?.scrollLeft||0;bfRender();
  const neck=document.querySelector('#bfeNeck');if(neck)neck.scrollLeft=scroll;const slots=document.querySelector('.bfe-slots');if(slots)slots.scrollLeft=slotScroll;
@@ -195,6 +243,8 @@ function bfeDraftName(value){
 }
 function bfeUseTransition(value){
  bfeInit();const i=Number(value),cs=bfParse(bf.chart).chords||[];if(!Number.isInteger(i)||i<0||i>=cs.length)return;
+ // Keep the Genre Guide and Full Fill Practice on the same chord change.
+ bfSelected=i;bfgSelectedPc=null;bfgSelectedFret=null;
  bfeCommit({...bfeState.draft,...bfeSource(i)},'#bfe-transition');
 }
 function bfeFromGuide(){
@@ -202,64 +252,74 @@ function bfeFromGuide(){
  if(JSON.stringify(next)!==JSON.stringify(bfeState.draft))bfeCommit(next);
  bfgSet('view','editor');
 }
+function bfeEntryButton(){return '<button type="button" id="bfeEntry" class="btn secondary bfe-entry" onclick="bfeFromGuide()">'+bfeT('Use in editor','Dùng trong editor')+'</button>'}
 function bfeClear(){
  bfeInit();const d=bfeCopy(bfeState.draft);d.slots=bfeEmpty(d.beats,d.division);bfeCursor=0;bfeCommit(d,bfeCursorFocus())
 }
 function bfeNew(){
  bfeInit();if(bfeDirty()&&!confirm(bfeT('Start a blank draft? Save the current fill first if needed.','Tạo bản nháp trống? Hãy lưu fill hiện tại trước nếu cần.')))return;
- bfStop(false);const draft=bfeSanitize(bfeDefault());bfeState={...bfeState,draft,activeId:null};bfeActiveRecord=null;bfeConflict=false;bfeUndoStack=[];bfeRedoStack=[];bfeCursor=0;bfeMessage='';bfeStore();bfeRender('#bfe-name')
+ bfStop(false);bfeMessage='';bfeAdopt(bfeSanitize(bfeDefault()),null);bfeRender('#bfe-name')
 }
 function bfeLibraryConflict(){
  bfeStatus(bfeT('This saved fill changed in another tab. Open the latest copy or save your draft as new.','Fill đã thay đổi ở tab khác. Mở bản mới nhất hoặc lưu bản nháp thành bản mới.'),'#bfe-save-new');
 }
-function bfePersistLibrary(next,latest,message,focus,preserveConflict=false){
- const stale=preserveConflict&&bfeConflict&&next.activeId!==null;
- if(!bfeWrite(stale?{...next,activeId:null}:next,latest)){bfeRefresh();bfeStatus(bfeT('Storage unavailable or changed. Library not changed; retry after checking the latest copies.','Bộ nhớ không khả dụng hoặc vừa thay đổi. Thư viện chưa được ghi; hãy kiểm tra bản mới nhất rồi thử lại.'),focus);return false}
- bfeState=next;if(!stale){bfeActiveRecord=bfeFingerprint(bfeRecord(next,next.activeId));bfeConflict=false}bfeStatus(message,focus);return true
-}
+const bfeWriteFailed=focus=>bfeStatus(bfeT('Storage unavailable. Library not changed.','Bộ nhớ không khả dụng. Thư viện chưa được ghi.'),focus);
 function bfeSave(asNew=false){
  bfeInit();const draft=bfeCopy(bfeState.draft),name=bfeName(draft.name);
  if(!name||!draft.slots.some(bfeValidNote)){bfeStatus(bfeT('Enter a name and at least one note before saving.','Nhập tên và ít nhất một nốt trước khi lưu.'),'#bfe-name');return}
- const activeId=bfeState.activeId,activeRecord=bfeActiveRecord;
- return bfeWithLock(()=>{
- if(JSON.stringify(draft)!==JSON.stringify(bfeState.draft)||activeId!==bfeState.activeId||activeRecord!==bfeActiveRecord){bfeStatus(bfeT('The draft changed while waiting to save. Please retry.','Bản nháp đã thay đổi trong lúc chờ lưu. Hãy thử lại.'),'#bfe-save');return}
- const latest=bfeLatest();if(!bfeRefresh(latest)){bfeStatus(bfeT('Storage unavailable.','Không thể đọc bộ nhớ.'),'#bfe-save');return}
+ if(!bfeSync()){bfeStatus(bfeT('Storage unavailable.','Không thể đọc bộ nhớ.'),'#bfe-save');return}
  if(!asNew&&bfeConflict){bfeLibraryConflict();return}
- const next=bfeCopy(bfeState);let id=asNew?null:next.activeId;
- if(!next.saved.some(x=>x.id===id)){
-  if(next.saved.length>=bfeLimit){bfeStatus(bfeT('Library full (40 fills). Delete one first.','Thư viện đầy (40 fill). Hãy xóa một fill trước.'),'#bfe-library-title');return}
-  id=1;while(next.saved.some(x=>x.id===id))id++;
-  next.saved.push({id,draft})
- }else next.saved=next.saved.map(x=>x.id===id?{id,draft}:x);
- next.activeId=id;return bfePersistLibrary(next,latest,bfeT('Fill saved on this device.','Đã lưu fill trên thiết bị này.'),'#bfe-save')
- })
+ const base=asNew?null:bfeRecord(bfeState,bfeState.activeId);
+ if(!base&&bfeState.saved.length>=bfeLimit){bfeStatus(bfeT('Library full (40 fills). Delete one first.','Thư viện đầy (40 fill). Hãy xóa một fill trước.'),'#bfe-library-title');return}
+ let id=base?.id;if(!id){id=1;while(bfeRecord(bfeState,id))id++}
+ const key=bfeWriteFill(id,draft);if(!key){bfeWriteFailed('#bfe-save');return}
+ if(base)bfeRemoveFill(base.key);
+ bfeState.activeKey=key;bfeStoreDraft();bfeSync();bfeStatus(bfeT('Fill saved on this device.','Đã lưu fill trên thiết bị này.'),'#bfe-save')
+}
+// Replace the open draft only after the person has confirmed losing unsaved work.
+function bfeAdopt(draft,activeKey){
+ bfStop(false);bfeState.draft=bfeCopy(draft);bfeState.activeKey=activeKey;bfeCursor=0;bfeUndoStack=[];bfeRedoStack=[];bfeStoreDraft();bfeSync()
 }
 function bfeLoad(id){
- bfeInit();if(!bfeRefresh())return;const item=bfeRecord(bfeState,id);if(!item)return;
+ bfeInit();if(!bfeSync())return;const item=bfeRecord(bfeState,id);if(!item)return;
  if(bfeDirty()&&!confirm(bfeT('Replace the current draft with this saved fill?','Thay bản nháp hiện tại bằng fill đã lưu?')))return;
- if(!bfeRefresh()||bfeFingerprint(bfeRecord(bfeState,id))!==bfeFingerprint(item)){bfeLibraryConflict();return}
- bfStop(false);bfeState={...bfeState,draft:bfeCopy(item.draft),activeId:id};bfeActiveRecord=bfeFingerprint(item);bfeConflict=false;bfeCursor=0;bfeUndoStack=[];bfeRedoStack=[];bfeStore();bfeStatus(bfeT('Loaded saved fill.','Đã mở fill đã lưu.'),'#bfe-name')
+ if(!bfeSync()||!bfeState.saved.some(x=>x.key===item.key)){bfeLibraryConflict();return}
+ bfeAdopt(item.draft,item.key);bfeStatus(bfeT('Loaded saved fill.','Đã mở fill đã lưu.'),'#bfe-name')
 }
 function bfeDirty(){
  const saved=bfeRecord(bfeState,bfeState.activeId);
  return saved?JSON.stringify(saved.draft)!==JSON.stringify(bfeState.draft):bfeState.draft.slots.some(Boolean)||!!bfeState.draft.name
 }
+// Library buttons act on the version that was on screen, not whatever replaced it since.
+function bfeShown(id){return bfeRecord({saved:bfeDisplayedSaved||bfeState.saved},id)}
 function bfeDelete(id){
- bfeInit();const expected=bfeFingerprint(bfeRecord({saved:bfeDisplayedSaved||bfeState.saved},id));
- if(!expected||!confirm(bfeT('Delete this saved fill? The open draft stays intact.','Xóa fill đã lưu này? Bản nháp đang mở sẽ được giữ.')))return;
- return bfeWithLock(()=>{const latest=bfeLatest();if(!bfeRefresh(latest)||bfeFingerprint(bfeRecord(bfeState,id))!==expected){bfeLibraryConflict();return}
- const next={...bfeState,saved:bfeState.saved.filter(x=>x.id!==id),activeId:bfeState.activeId===id?null:bfeState.activeId};
- // A library action on a different fill must not silently bless a stale active draft.
- return bfePersistLibrary(next,latest,bfeT('Deleted saved fill.','Đã xóa fill đã lưu.'),'#bfe-library-title',true)
- })
+ bfeInit();const item=bfeShown(id);
+ if(!item||!confirm(bfeT('Delete this saved fill? The open draft stays intact.','Xóa fill đã lưu này? Bản nháp đang mở sẽ được giữ.')))return;
+ if(!bfeSync()||!bfeState.saved.some(x=>x.key===item.key)){bfeLibraryConflict();return}
+ if(!bfeRemoveFill(item.key)){bfeWriteFailed('#bfe-library-title');return}
+ if(bfeState.activeKey===item.key){bfeState.activeKey=null;bfeStoreDraft()}
+ bfeSync();bfeStatus(bfeT('Deleted saved fill.','Đã xóa fill đã lưu.'),'#bfe-library-title')
 }
 function bfeRename(id){
- bfeInit();const item=bfeRecord({saved:bfeDisplayedSaved||bfeState.saved},id);if(!item)return;
- const expected=bfeFingerprint(item),name=bfeName(prompt(bfeT('Rename saved fill','Đổi tên fill đã lưu'),item.draft.name));if(!name)return;
- return bfeWithLock(()=>{const latest=bfeLatest();if(!bfeRefresh(latest)||bfeFingerprint(bfeRecord(bfeState,id))!==expected){bfeLibraryConflict();return}
- const next=bfeCopy(bfeState);next.saved.find(x=>x.id===id).draft.name=name;if(next.activeId===id&&!bfeConflict)next.draft.name=name;
- return bfePersistLibrary(next,latest,bfeT('Renamed saved fill.','Đã đổi tên fill.'),'#bfe-rename-'+id,true)
- })
+ bfeInit();const item=bfeShown(id);if(!item)return;
+ const name=bfeName(prompt(bfeT('Rename saved fill','Đổi tên fill đã lưu'),item.draft.name));if(!name)return;
+ if(!bfeSync()||!bfeState.saved.some(x=>x.key===item.key)){bfeLibraryConflict();return}
+ const key=bfeWriteFill(item.id,{...item.draft,name});if(!key){bfeWriteFailed('#bfe-rename-'+id);return}
+ bfeRemoveFill(item.key);
+ if(bfeState.activeKey===item.key){bfeState.activeKey=key;bfeState.draft.name=name;bfeStoreDraft()}
+ bfeSync();bfeStatus(bfeT('Renamed saved fill.','Đã đổi tên fill.'),'#bfe-rename-'+id)
+}
+function bfeOpenDraft(i){
+ bfeInit();const item=(bfeDisplayedDrafts||bfeOtherDrafts)[i];if(!item)return;
+ if(bfeDirty()&&!confirm(bfeT('Replace the current draft with this unsaved draft?','Thay bản nháp hiện tại bằng bản nháp chưa lưu này?')))return;
+ // The source key is left in place: its tab may still be open.
+ bfeAdopt(item.draft,item.activeKey);bfeStatus(bfeT('Opened unsaved draft.','Đã mở bản nháp chưa lưu.'),'#bfe-name')
+}
+function bfeDiscardDraft(i){
+ bfeInit();const item=(bfeDisplayedDrafts||bfeOtherDrafts)[i];if(!item||!confirm(bfeT('Discard this unsaved draft? This cannot be undone.','Bỏ bản nháp chưa lưu này? Không thể hoàn tác.')))return;
+ const text=JSON.stringify(item.draft);
+ try{for(const x of bfeReadDrafts())if(x.key!==bfeDraftPrefix+bfeTab&&JSON.stringify(x.draft)===text)localStorage.removeItem(x.key)}catch{bfeStorageError=true}
+ bfeSync();bfeStatus(bfeT('Discarded unsaved draft.','Đã bỏ bản nháp chưa lưu.'),'#bfe-library-title')
 }
 function bfeMidi(v){return tuning.bass[v.s]+v.f}
 function bfeContext(d,i){
@@ -313,7 +373,7 @@ function bfePlay(){
 }
 function bfeStop(){bfStop(false);bfeRender('#bfe-stop')}
 function bfePage(){
- bfeInit();bfeDisplayedSaved=bfeCopy(bfeState.saved);const t=bfeT,d=bfeState.draft,ctx=bfeContext(d,bfeCursor),selected=d.slots[bfeCursor],n=bfeAnalyze(selected,d,bfeCursor,ctx),cs=bfParse(bf.chart).chords||[];
+ bfeInit();bfeSync();bfeDisplayedSaved=bfeCopy(bfeState.saved);bfeDisplayedDrafts=bfeCopy(bfeOtherDrafts);const t=bfeT,d=bfeState.draft,ctx=bfeContext(d,bfeCursor),selected=d.slots[bfeCursor],n=bfeAnalyze(selected,d,bfeCursor,ctx),cs=bfParse(bf.chart).chords||[];
  const field=(k,label,values,v)=>'<div class="field"><label for="bfe-'+k+'">'+label+'</label><select id="bfe-'+k+'" onchange="bfeSetting(\''+k+'\',this.value)">'+opts(values,v)+'</select></div>';
  const btn=(label,action,disabled=false,id='')=>'<button type="button" class="btn secondary" '+(id?'id="'+id+'" ':'')+'onclick="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
  const transition='<div class="field"><label for="bfe-transition">'+t('Use a transition from the current progression','Dùng đoạn chuyển từ vòng hợp âm hiện tại')+'</label><select id="bfe-transition" onchange="if(this.value!==\'\')bfeUseTransition(this.value)">'+opts([['',t('Choose a transition…','Chọn đoạn chuyển…')],...cs.map((c,i)=>[i,c.label+' → '+cs[(i+1)%cs.length].label])],'')+'</select></div>';
@@ -332,5 +392,6 @@ function bfePage(){
  '<section class="card section bfe-work"><div class="section-title"><h2>'+t('Your fill','Câu fill của bạn')+'</h2><span class="small">'+d.slots.filter(bfeValidNote).length+' '+t('notes','nốt')+'</span></div><p>'+t('Select a beat slot, then tap a fret to place or replace its note. The last slot is the next chord’s downbeat. A held slot continues the previous note; truly empty slots and rests are silent.','Chọn ô phách rồi bấm ngăn đàn để thêm hoặc thay nốt. Ô cuối là phách đầu của hợp âm kế tiếp. Ô giữ nốt tiếp tục nốt trước; ô trống và ô nghỉ im lặng.')+'</p><div class="bfe-slots">'+slots+'</div><div class="bfe-fret-top"><strong>'+t('Editing: ','Đang sửa: ')+bfeBeatLabel(d,bfeCursor)+'</strong>'+field('position',t('First fret','Ngăn đầu'),Array.from({length:15},(_,i)=>i),d.position)+'</div><p class="small">'+t('All frets are selectable, including notes outside the scale. Scroll sideways on phones.','Có thể chọn mọi ngăn, kể cả nốt ngoài âm giai. Vuốt ngang trên điện thoại.')+'</p><div id="bfeNeck" class="bf-neck-scroll" tabindex="0" aria-label="'+t('Bass fretboard','Cần đàn bass')+'"><div class="bf-neck" style="--bf-frets:7">'+neck+'</div></div><div class="bfe-actions">'+btn(t('Rest','Thêm nghỉ'),"bfeSetCell('rest')")+btn(t('Remove','Xóa nốt'),"bfeSetCell('empty')",!selected)+btn(t('← Move','← Chuyển'),"bfeMove(-1)",!selected||bfeCursor===0)+btn(t('Move →','Chuyển →'),"bfeMove(1)",!selected||bfeCursor===d.slots.length-1)+btn(t('Duplicate','Nhân đôi'),'bfeDuplicate()',!selected||!d.slots.some((v,i)=>i>bfeCursor&&v===null))+btn(t('Undo','Hoàn tác'),'bfeUndo()',!bfeUndoStack.length,'bfeUndo')+btn(t('Redo','Làm lại'),'bfeUndo(true)',!bfeRedoStack.length,'bfeRedo')+btn(t('Clear all','Xóa tất cả'),'bfeClear()',!d.slots.some(Boolean))+'</div><div class="bf-legend"><span><i class="root"></i>'+t('Bass','Bass')+'</span><span><i class="chord"></i>'+t('Chord tone','Nốt hợp âm')+'</span><span><i class="scale"></i>'+t('Scale tone','Nốt âm giai')+'</span><span><i class="passing"></i>'+t('Tension','Nốt căng')+'</span><span>→ '+t('Next bass','Bass kế tiếp')+'</span></div>'+
  warning+'<div class="bfe-analysis" role="status"><strong>'+bfEsc(n?n.name+' · '+bfgRole(n):selected?.kind==='rest'?t('Rest','Nghỉ'):bfeHeld(d,bfeCursor)?t('Held note','Giữ nốt trước'):t('Empty slot','Ô trống'))+'</strong><p>'+bfEsc(n?bfeExplain(n,ctx):t('Tap a fret to see why its note may work with the active chord.','Bấm ngăn đàn để hiểu vì sao nốt có thể phù hợp với hợp âm đang xét.'))+'</p><small>'+t(...bfgGenres[d.genre].tip)+'</small></div><div class="bfe-actions"><button type="button" class="btn" onclick="bfePlay()" '+(!d.slots.some(bfeValidNote)?'disabled':'')+'>'+t('Play my fill','Nghe fill của tôi')+'</button>'+btn(t('Stop','Dừng'),'bfeStop()',false,'bfe-stop')+'</div><p id="bfePlayStatus" class="small" role="status">'+t('Playback uses only the notes you enter.','Chỉ phát các nốt do bạn nhập.')+'</p></section>'+
  '<section class="card section bfe-library"><div class="section-title"><h2 id="bfe-library-title" tabindex="-1">'+t('My saved fills','Fill đã lưu')+'</h2><span class="small">'+bfeState.saved.length+'/'+bfeLimit+'</span></div><div class="field"><label for="bfe-name">'+t('Fill name','Tên fill')+'</label><input id="bfe-name" maxlength="80" value="'+bfEsc(d.name)+'" oninput="bfeDraftName(this.value)" placeholder="'+t('Name your fill','Đặt tên cho fill')+'"></div><div class="bfe-actions">'+btn(t('Save','Lưu'),'bfeSave()',false,'bfe-save')+btn(t('Save as new','Lưu thành bản mới'),'bfeSave(true)',false,'bfe-save-new')+'</div><p class="small">'+t('Fills and the draft are stored in this browser, not synced. Rename and delete affect saved copies only.','Fill và bản nháp lưu trong trình duyệt, không đồng bộ. Đổi tên và xóa áp dụng cho bản đã lưu.')+'</p><p id="bfeStorageStatus" class="small" role="status">'+bfEsc(bfeStatusText())+'</p>'+
- (bfeState.saved.length?'<div class="bfe-saved">'+bfeState.saved.map(x=>'<div class="bfe-item"><div><strong>'+bfEsc(x.draft.name)+'</strong><small>'+bfEsc(x.draft.current+' → '+x.draft.next)+(x.id===bfeState.activeId?' · '+t('Open','Đang mở'):'')+'</small></div><div class="bfe-actions">'+btn(t('Open','Mở'),'bfeLoad('+x.id+')')+btn(t('Rename','Đổi tên'),'bfeRename('+x.id+')',false,'bfe-rename-'+x.id)+btn(t('Delete','Xóa'),'bfeDelete('+x.id+')')+'</div></div>').join('')+'</div>':'<p class="small">'+t('No saved fills yet.','Chưa có fill đã lưu.')+'</p>')+'</section></div>';
+ (bfeState.saved.length?'<div class="bfe-saved">'+bfeState.saved.map(x=>'<div class="bfe-item"><div><strong>'+bfEsc(x.draft.name)+'</strong><small>'+bfEsc(x.draft.current+' → '+x.draft.next)+(x.id===bfeState.activeId?' · '+t('Open','Đang mở'):'')+'</small></div><div class="bfe-actions">'+btn(t('Open','Mở'),'bfeLoad('+x.id+')')+btn(t('Rename','Đổi tên'),'bfeRename('+x.id+')',false,'bfe-rename-'+x.id)+btn(t('Delete','Xóa'),'bfeDelete('+x.id+')')+'</div></div>').join('')+'</div>':'<p class="small">'+t('No saved fills yet.','Chưa có fill đã lưu.')+'</p>')+
+ (bfeOtherDrafts.length?'<h3>'+t('Unsaved drafts from other tabs or visits','Bản nháp chưa lưu từ tab hoặc lần mở khác')+'</h3><div class="bfe-saved bfe-drafts">'+bfeOtherDrafts.map((x,i)=>{const notes=x.draft.slots.filter(bfeValidNote).length;return '<div class="bfe-item"><div><strong>'+bfEsc(x.draft.name||t('Untitled draft','Bản nháp chưa đặt tên'))+'</strong><small>'+bfEsc(x.draft.current+' → '+x.draft.next)+' · '+notes+' '+t('notes','nốt')+'</small></div><div class="bfe-actions">'+btn(t('Open draft','Mở bản nháp'),'bfeOpenDraft('+i+')')+btn(t('Discard','Bỏ'),'bfeDiscardDraft('+i+')')+'</div></div>'}).join('')+'</div>':'')+'</section></div>';
 }
