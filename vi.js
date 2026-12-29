@@ -1,6 +1,8 @@
 'use strict';
 // UI-only bilingual labels. Song lyrics, names, chord symbols and editable values are never translated.
-const viEntries=`Low E string|Dây Mi trầm
+const viEntries=`Scale|Âm giai
+More ways to practise|Thêm cách luyện tập
+Low E string|Dây Mi trầm
 High E string|Dây Mi cao
 A string|Dây A
 D string|Dây D
