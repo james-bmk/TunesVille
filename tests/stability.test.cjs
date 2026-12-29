@@ -831,3 +831,60 @@ test('small-screen styles never remove actions: Use in editor, octave buttons an
  const css=fs.readFileSync(path.join(root,'tunesville.css'),'utf8');
  for(const selector of ['.bfg-quick .btn','.piano-board-head','.shape-panel .fret-board-top'])assert.ok(!css.includes(selector+'{display:none}'),selector);
 });
+// --- Editing in an older tab must not write over newer saves ---
+const twoTabs=(seed={})=>{const shared=new Map(Object.entries(seed)),a=boot({},shared),b=boot({},shared);for(const t of [a,b])t.run('cancelAnimationFrame=()=>{}');return {shared,a,b,stored:key=>JSON.parse(shared.get(key))}};
+test('answers, practice and goals from a stale tab are added to the newer progress',()=>{
+ const {a,b,stored}=twoTabs({'fretlab-data-v1':JSON.stringify({ear:{correct:1,total:2}})});
+ b.run("go('ear');answerEar(earQ.answer);setGoal(30);practiceElapsed=120;logPractice()");
+ a.run("go('ear');answerEar(earQ.answer)");
+ const saved=stored('fretlab-data-v1');
+ assert.deepEqual(saved.ear,{correct:3,total:4});assert.equal(saved.goal,30);assert.equal(saved.sessions.length,1);
+ b.run('practiceElapsed=60;logPractice()');
+ assert.equal(stored('fretlab-data-v1').sessions.length,2);assert.equal(stored('fretlab-data-v1').ear.total,4);
+});
+test('a stale tab cannot replace a newer progression, and can edit it after reloading',()=>{
+ const {shared,a,b,stored}=twoTabs();
+ b.run("builderAdd(1);builderTitle('Saved in tab B')");
+ const saved=shared.get('fretlab-builder-v1');
+ a.run("builderRemove(0)");
+ assert.equal(shared.get('fretlab-builder-v1'),saved);assert.equal(a.run('builder.title'),'Saved in tab B');
+ a.run("builderAdd(2)");
+ assert.equal(stored('fretlab-builder-v1').title,'Saved in tab B');assert.equal(stored('fretlab-builder-v1').items.length,JSON.parse(saved).items.length+1);
+});
+test('stale bass fill, genre and companion settings do not replace newer ones',()=>{
+ for(const [key,first,second] of [
+  ['fretlab-bass-fill-v1',"bfSet('bpm',120)","bfSet('beats',3)"],
+  ['fretlab-bass-genre-v1',"bfgSet('genre','jazz')","bfgSet('genre','rock')"],
+  ['fretlab-companion-v1',"cpRender=()=>{};cpSet(()=>{cpSeq=[{pc:5,q:'m'}]})","cpRender=()=>{};cpSet(()=>{cpRoot=4})"]]){
+  const {shared,a,b}=twoTabs();
+  b.run(first);const saved=shared.get(key);assert.ok(saved,key);
+  a.run(second);assert.equal(shared.get(key),saved,key);
+  a.run(second);assert.notEqual(shared.get(key),saved,key+' accepts the change once the tab is current');
+ }
+});
+const song=(id,title)=>({id,title,artist:'',key:'C',bpm:80,beats:4,chart:'| C | G |'});
+const titles=stored=>stored('fretlab-songbook-v1').map(s=>s.title);
+test('adding or deleting a song in a stale tab keeps the songs saved in another tab',()=>{
+ const {a,b,stored}=twoTabs({'fretlab-songbook-v1':JSON.stringify([song('one','One')])});
+ b.run(`songbookSync();userSongs.push(${JSON.stringify(song('two','Two'))});songPersist()`);
+ a.run("songSelectedId='one';confirm=()=>true;window.confirm=confirm;deleteSong()");
+ assert.deepEqual(titles(stored),['Two']);
+ b.run("go=()=>{};openSong=()=>{};builderSaveSong()");
+ assert.equal(titles(stored).length,2);assert.ok(!titles(stored).includes('One'),'a deleted song must not come back');
+});
+test('saving a song that another tab changed keeps both versions',()=>{
+ const {a,b,stored}=twoTabs({'fretlab-songbook-v1':JSON.stringify([song('one','One')])});
+ const submit=(tab,title)=>{tab.run(`var fields={'#songTitle':{value:${JSON.stringify(title)}},'#songArtist':{value:''},'#songKey':{value:'C'},'#editBpm':{value:'80'},'#editBeats':{value:'4'},'#songChart':{value:'| C | G |'},'#songFormError':{}};var real=document.querySelector;document.querySelector=s=>fields[s]||real(s);formatSongEditor=()=>null;openSong=()=>{};saveSongForm({preventDefault(){}});document.querySelector=real`)};
+ for(const t of [a,b])t.run("render=()=>{};previewSongFormat=()=>{};editSong('one')");
+ submit(b,'Edited in B');submit(a,'Edited in A');
+ assert.deepEqual(titles(stored),['Edited in B','Edited in A']);
+});
+test('a storage event brings an idle tab up to date before it edits',()=>{
+ const shared=new Map();let listener;const a=boot({},shared),b=boot({},shared);
+ a.ctx.window.addEventListener=(type,fn)=>{if(type==='storage')listener=fn};
+ const code=fs.readFileSync(path.join(root,'app.js'),'utf8'),start=code.indexOf("window.addEventListener?.('storage'"),end=code.indexOf('render();\ninitUiLanguage');
+ a.run(code.slice(start,end));
+ b.run("builderTitle('From B')");listener({key:'fretlab-builder-v1'});
+ assert.equal(a.run('builder.title'),'From B');
+ a.run('builderAdd(0)');assert.equal(JSON.parse(shared.get('fretlab-builder-v1')).title,'From B');
+});

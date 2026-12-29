@@ -53,6 +53,10 @@ function bfgJump(){const neck=document.querySelector(bfg.level==='beginner'?'#bf
 
 let bfg={...bfgDefaults},bfgSelectedPc=null,bfgSelectedFret=null,bfgPickerOpen=false,bfgMoreOpen=false,bfgTheoryOpen=false,bfgSlow=false,bfgGuideClick=false;
 try{bfg=bfgSanitize(JSON.parse(localStorage.getItem('fretlab-bass-genre-v1')||'null'))}catch{}
+const bfgStore=flTabStore('fretlab-bass-genre-v1',raw=>{
+ let saved;try{saved=JSON.parse(raw)}catch{return false}
+ bfStop(false);bfg=bfgSanitize(saved);bfgMoreOpen=bfg.level!=='beginner';bfgTheoryOpen=bfg.level!=='beginner';bfgSelectedPc=null;bfgSelectedFret=null;bfRender();return true;
+});
 bfgMoreOpen=bfg.level!=='beginner';bfgTheoryOpen=bfg.level!=='beginner';
 // The speed preference has its own key; the existing stored objects retain their shape.
 try{bfgSlow=localStorage.getItem('fretlab-bass-guide-slow-v1')==='true'}catch{}
@@ -71,7 +75,7 @@ function bfgSet(k,v){
  if(k==='approach'&&!bfgApproachAllowed(bfg.level,v))return;
  if(k==='tonic'&&v!=='auto'&&!bfgTonicAliases[bf.key]?.includes(v))return;
  bfStop(false);bfg=bfgSanitize({...bfg,[k]:v});if(k==='level'){bfgTheoryOpen=v!=='beginner';bfgMoreOpen=v!=='beginner';}bfgSelectedPc=null;bfgSelectedFret=null;
- try{localStorage.setItem('fretlab-bass-genre-v1',JSON.stringify(bfg))}catch{}
+ try{if(!bfgStore.write(JSON.stringify(bfg)))toast('This changed in another tab. The latest version is shown; make your change again.')}catch{}
  bfRender();
  document.querySelector(k==='tonic'?'#bfgTonic':k==='genre'?'#bfgGenre':'[data-bfg-field="'+k+'"] [aria-pressed="true"]')?.focus();
 }

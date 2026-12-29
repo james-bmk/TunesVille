@@ -442,7 +442,10 @@ Add a title and at least one supported chord, such as : C G Am F.|Thêm tên bà
 Audio is not available in this browser.|Trình duyệt này không hỗ trợ âm thanh.
 Moved down one octave so the complete pattern fits on the keyboard.|Đã hạ một quãng tám để hiển thị đầy đủ hình trên bàn phím.
 Guitar mode|Chế độ guitar
-Bass mode|Chế độ bass`.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
+Bass mode|Chế độ bass
+This changed in another tab. The latest version is shown; make your change again.|Nội dung này đã được đổi ở tab khác. Bản mới nhất đang hiển thị; hãy chỉnh lại lần nữa.
+Updated with changes from another tab.|Đã cập nhật theo thay đổi từ tab khác.
+This song changed in another tab, so your version was saved as a separate copy.|Bài hát này đã được đổi ở tab khác, nên bản của bạn được lưu thành một bản sao riêng.`.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
 for(const line of viBuilderEntries.trim().split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
 let uiLang='en';try{uiLang=localStorage.getItem('fretlab-lang-v1')==='vi'?'vi':'en'}catch{}
 const viTexts=new WeakMap(),viAttrs=new WeakMap();

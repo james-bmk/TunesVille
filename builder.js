@@ -13,13 +13,19 @@ Object.assign(builderModes,{
 });
 const builderDefault={key:0,mode:'major',voicing:'tri',bpm:90,beats:4,instrument:'piano',loop:true,metronome:false,title:'',items:[0,4,5,3].map(degree=>({degree}))};
 let builder=structuredClone(builderDefault),builderActive=-1,builderPlaying=false,builderTimer=null,builderVoices=new Set(),builderMessage='';
-try{
- const saved=JSON.parse(localStorage.getItem('fretlab-builder-v1')||'null');
- if(saved&&Array.isArray(saved.items)){
-  builder={...builderDefault,...saved,key:Number.isInteger(saved.key)&&saved.key>=0&&saved.key<12?saved.key:0,mode:flOwn(builderModes,saved.mode)?saved.mode:'major',voicing:saved.voicing==='seven'?'seven':'tri',bpm:flNumber(saved.bpm,40,220,90),beats:[2,3,4,6,8].includes(saved.beats)?saved.beats:4,instrument:['piano','guitar','bass'].includes(saved.instrument)?saved.instrument:'piano',loop:flBool(saved.loop,true),metronome:flBool(saved.metronome,false),title:typeof saved.title==='string'?saved.title.slice(0,100):'',items:saved.items.filter(x=>x&&(Number.isInteger(x.degree)&&x.degree>=0&&x.degree<7||typeof x.chord==='string'&&parseSongChord(x.chord))).slice(0,32).map(x=>Number.isInteger(x.degree)&&x.degree>=0&&x.degree<7?{degree:x.degree}:{chord:x.chord})};
- }
-}catch{}
-function builderPersist(){try{localStorage.setItem('fretlab-builder-v1',JSON.stringify(builder))}catch{}}
+function builderLoad(raw){
+ let saved;try{saved=JSON.parse(raw)}catch{return false}
+ if(!saved||!Array.isArray(saved.items))return false;
+ builder={...builderDefault,...saved,key:Number.isInteger(saved.key)&&saved.key>=0&&saved.key<12?saved.key:0,mode:flOwn(builderModes,saved.mode)?saved.mode:'major',voicing:saved.voicing==='seven'?'seven':'tri',bpm:flNumber(saved.bpm,40,220,90),beats:[2,3,4,6,8].includes(saved.beats)?saved.beats:4,instrument:['piano','guitar','bass'].includes(saved.instrument)?saved.instrument:'piano',loop:flBool(saved.loop,true),metronome:flBool(saved.metronome,false),title:typeof saved.title==='string'?saved.title.slice(0,100):'',items:saved.items.filter(x=>x&&(Number.isInteger(x.degree)&&x.degree>=0&&x.degree<7||typeof x.chord==='string'&&parseSongChord(x.chord))).slice(0,32).map(x=>Number.isInteger(x.degree)&&x.degree>=0&&x.degree<7?{degree:x.degree}:{chord:x.chord})};
+ return true;
+}
+try{builderLoad(localStorage.getItem('fretlab-builder-v1'))}catch{}
+// The instrument follows this tab's workspace, so loading another tab's progression keeps it.
+const builderStore=flTabStore('fretlab-builder-v1',raw=>{
+ const instrument=builder.instrument;if(!builderLoad(raw))return false;
+ builder.instrument=instrument;builderStop(false);builderMessage='Updated with changes from another tab.';builderRender();return true;
+});
+function builderPersist(){try{if(!builderStore.write(JSON.stringify(builder)))toast('This changed in another tab. The latest version is shown; make your change again.')}catch{}}
 function builderChordAt(degree){
  const mode=builderModes[builder.mode],key=rootNames[builder.key],letter=diatonicLetters[(diatonicLetters.indexOf(key[0])+degree)%7],pc=(builder.key+mode.steps[degree])%12,diff=(pc-naturalPitch[letter]+18)%12-6;
  const spelling=letter+(diff>0?'#'.repeat(diff):'b'.repeat(-diff)),fallback=rootNames[pc].replace('♯','#').replace('♭','b'),raw=(Math.abs(diff)<=1?spelling:fallback)+mode[builder.voicing][degree];
@@ -154,6 +160,6 @@ function builderSaveSong(){
  const name=builder.title.trim()||builderKeyLabel()+' progression',chords=builder.items.map(x=>builderEntry(x).raw);
  const rows=[];for(let i=0;i<chords.length;i+=4)rows.push('| '+chords.slice(i,i+4).join(' | ')+' |');
  const id='progression-'+Date.now().toString(36),song={id,title:name,artist:'TunesVille progression',key:(rootNames[builder.key]+(['minor','dorian','phrygian','locrian'].includes(builder.mode)?'m':'')).replace('♯','#').replace('♭','b'),bpm:builder.bpm,beats:builder.beats,level:'Custom',style:'My song',description:'Created in Progression builder. Each chord lasts one bar.',chart:'# Progression\n'+rows.join('\n')};
- userSongs.push(song);if(!songPersist()){userSongs.pop();return;}
+ songbookSync();userSongs.push(song);if(!songPersist()){userSongs.pop();return;}
  builderStop(false);songInstrument=builder.instrument;go('songs');openSong(id);toast('Progression saved to Songs.');
 }
