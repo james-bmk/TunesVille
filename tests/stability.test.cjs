@@ -831,6 +831,63 @@ test('small-screen styles never remove actions: Use in editor, octave buttons an
  const css=fs.readFileSync(path.join(root,'tunesville.css'),'utf8');
  for(const selector of ['.bfg-quick .btn','.piano-board-head','.shape-panel .fret-board-top'])assert.ok(!css.includes(selector+'{display:none}'),selector);
 });
+// --- Editing in an older tab must not write over newer saves ---
+const twoTabs=(seed={})=>{const shared=new Map(Object.entries(seed)),a=boot({},shared),b=boot({},shared);for(const t of [a,b])t.run('cancelAnimationFrame=()=>{}');return {shared,a,b,stored:key=>JSON.parse(shared.get(key))}};
+test('answers, practice and goals from a stale tab are added to the newer progress',()=>{
+ const {a,b,stored}=twoTabs({'fretlab-data-v1':JSON.stringify({ear:{correct:1,total:2}})});
+ b.run("go('ear');answerEar(earQ.answer);setGoal(30);practiceElapsed=120;logPractice()");
+ a.run("go('ear');answerEar(earQ.answer)");
+ const saved=stored('fretlab-data-v1');
+ assert.deepEqual(saved.ear,{correct:3,total:4});assert.equal(saved.goal,30);assert.equal(saved.sessions.length,1);
+ b.run('practiceElapsed=60;logPractice()');
+ assert.equal(stored('fretlab-data-v1').sessions.length,2);assert.equal(stored('fretlab-data-v1').ear.total,4);
+});
+test('a stale tab cannot replace a newer progression, and can edit it after reloading',()=>{
+ const {shared,a,b,stored}=twoTabs();
+ b.run("builderAdd(1);builderTitle('Saved in tab B')");
+ const saved=shared.get('fretlab-builder-v1');
+ a.run("builderRemove(0)");
+ assert.equal(shared.get('fretlab-builder-v1'),saved);assert.equal(a.run('builder.title'),'Saved in tab B');
+ a.run("builderAdd(2)");
+ assert.equal(stored('fretlab-builder-v1').title,'Saved in tab B');assert.equal(stored('fretlab-builder-v1').items.length,JSON.parse(saved).items.length+1);
+});
+test('stale bass fill, genre and companion settings do not replace newer ones',()=>{
+ for(const [key,first,second] of [
+  ['fretlab-bass-fill-v1',"bfSet('bpm',120)","bfSet('beats',3)"],
+  ['fretlab-bass-genre-v1',"bfgSet('genre','jazz')","bfgSet('genre','rock')"],
+  ['fretlab-companion-v1',"cpRender=()=>{};cpSet(()=>{cpSeq=[{pc:5,q:'m'}]})","cpRender=()=>{};cpSet(()=>{cpRoot=4})"]]){
+  const {shared,a,b}=twoTabs();
+  b.run(first);const saved=shared.get(key);assert.ok(saved,key);
+  a.run(second);assert.equal(shared.get(key),saved,key);
+  a.run(second);assert.notEqual(shared.get(key),saved,key+' accepts the change once the tab is current');
+ }
+});
+const song=(id,title)=>({id,title,artist:'',key:'C',bpm:80,beats:4,chart:'| C | G |'});
+const titles=stored=>stored('fretlab-songbook-v1').map(s=>s.title);
+test('adding or deleting a song in a stale tab keeps the songs saved in another tab',()=>{
+ const {a,b,stored}=twoTabs({'fretlab-songbook-v1':JSON.stringify([song('one','One')])});
+ b.run(`songbookSync();userSongs.push(${JSON.stringify(song('two','Two'))});songPersist()`);
+ a.run("songSelectedId='one';confirm=()=>true;window.confirm=confirm;deleteSong()");
+ assert.deepEqual(titles(stored),['Two']);
+ b.run("go=()=>{};openSong=()=>{};builderSaveSong()");
+ assert.equal(titles(stored).length,2);assert.ok(!titles(stored).includes('One'),'a deleted song must not come back');
+});
+test('saving a song that another tab changed keeps both versions',()=>{
+ const {a,b,stored}=twoTabs({'fretlab-songbook-v1':JSON.stringify([song('one','One')])});
+ const submit=(tab,title)=>{tab.run(`var fields={'#songTitle':{value:${JSON.stringify(title)}},'#songArtist':{value:''},'#songKey':{value:'C'},'#editBpm':{value:'80'},'#editBeats':{value:'4'},'#songChart':{value:'| C | G |'},'#songFormError':{}};var real=document.querySelector;document.querySelector=s=>fields[s]||real(s);formatSongEditor=()=>null;openSong=()=>{};saveSongForm({preventDefault(){}});document.querySelector=real`)};
+ for(const t of [a,b])t.run("render=()=>{};previewSongFormat=()=>{};editSong('one')");
+ submit(b,'Edited in B');submit(a,'Edited in A');
+ assert.deepEqual(titles(stored),['Edited in B','Edited in A']);
+});
+test('a storage event brings an idle tab up to date before it edits',()=>{
+ const shared=new Map();let listener;const a=boot({},shared),b=boot({},shared);
+ a.ctx.window.addEventListener=(type,fn)=>{if(type==='storage')listener=fn};
+ const code=fs.readFileSync(path.join(root,'app.js'),'utf8'),start=code.indexOf("window.addEventListener?.('storage'"),end=code.indexOf('render();\ninitUiLanguage');
+ a.run(code.slice(start,end));
+ b.run("builderTitle('From B')");listener({key:'fretlab-builder-v1'});
+ assert.equal(a.run('builder.title'),'From B');
+ a.run('builderAdd(0)');assert.equal(JSON.parse(shared.get('fretlab-builder-v1')).title,'From B');
+});
 
 // ---------- Guitar Studio ----------
 test('Guitar chord shapes hold the right notes, a slash bass and a possible fingering for all 12 roots',()=>{
@@ -1236,6 +1293,17 @@ test('Bass fretboard taps pause the play-along before sounding a note',()=>{
   run('bsPump()');assert.equal(clock.sounds.length,1,'nothing scheduled behind the tap');
  }
 });
+test('a stale Play Along tab does not replace newer typed chords or choices',()=>{
+ const {shared,a,b,stored}=twoTabs();
+ const type=(t,text)=>t.run(`var real=document.querySelector;document.querySelector=s=>s==='#bs-chart'?{value:${JSON.stringify(text)}}:real(s);bsTyped();document.querySelector=real`);
+ type(b,'| Dm | G |');
+ const saved=shared.get('fretlab-bass-song-prefs-v1');assert.equal(stored('fretlab-bass-song-prefs-v1').chart,'| Dm | G |');
+ a.run("bsSet('loop',false)");assert.equal(shared.get('fretlab-bass-song-prefs-v1'),saved);
+ a.run("bsSet('loop',false)");
+ assert.equal(stored('fretlab-bass-song-prefs-v1').loop,false);assert.equal(stored('fretlab-bass-song-prefs-v1').chart,'| Dm | G |');
+ b.run("bsOpen('builder')");
+ assert.equal(stored('fretlab-bass-song-prefs-v1').source,'builder');assert.equal(stored('fretlab-bass-song-prefs-v1').loop,false,'opening a source keeps the newer choices');
+});
 
 // --- Piano Accompaniment Studio ---
 const paType=(run,chart,prefs={})=>{run(`paPrefs=paCleanPrefs(${JSON.stringify({source:'manual',chart,...prefs})});paS={id:'manual',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0,side:'a',fresh:false};paState='stopped';paBuild();0`)};
@@ -1571,6 +1639,14 @@ test('Chord transition reasons fit the chord quality and count shared notes',()=
  assert.equal(bad,'');
  run("uiLang='vi'");assert.match(text('11'),/Không có quãng 3/);assert.match(text('6'),/Nốt chung \(3\)/);
 });
+test('a stale piano accompaniment tab does not replace newer typed chords or choices',()=>{
+ const {shared,a,b,stored}=twoTabs(),key='fretlab-accompany-v1';
+ b.run(`var real=document.querySelector;document.querySelector=s=>s==='#pa-chart'?{value:'| Dm | G |'}:real(s);paTyped();document.querySelector=real`);
+ const saved=shared.get(key);assert.equal(stored(key).chart,'| Dm | G |');
+ a.run("paSet('loop',false)");assert.equal(shared.get(key),saved);
+ a.run("paSet('loop',false)");
+ assert.equal(stored(key).loop,false);assert.equal(stored(key).chart,'| Dm | G |');
+});
 
 // ---------- Smart Progression Builder ----------
 const pbBoot=(seed={})=>{const b=boot(seed);b.run('render=()=>{};toast=()=>{}');b.ctx.window.confirm=()=>true;return b;};
@@ -1782,4 +1858,123 @@ test('Substitution explanations match the notes that actually differ',()=>{
    if(/bass slides/.test(why)&&(x.chord.bass!==(next.bass+1)%12))return where;
    if(!x.why[1]||/undefined/.test(why+x.why[1]))return where;}
  }return 'ok'})()`),'ok');
+});
+
+// ---------- Cross-tab protection with the Smart Progression Builder ----------
+const bkey='fretlab-builder-v1',richItems=[{chord:'C13',beats:1.5},{degree:0,beats:8,bass:4},{chord:'G/B',beats:.5},{chord:'F7#9'}];
+const pbTabs=(seed={})=>{const tabs=twoTabs(seed);for(const t of [tabs.a,tabs.b])t.run('render=()=>{};toast=()=>{};window.confirm=()=>true;confirm=window.confirm');return tabs;};
+test('A stale Builder tab adopts extended chords, slash bass, chord lengths and meter instead of replacing them',()=>{
+ const {shared,a,b,stored}=pbTabs();
+ b.run(`builder.items=${JSON.stringify(richItems)};builder.meter=7;builder.beats=5;builderPersist()`);
+ const saved=shared.get(bkey);
+ for(const edit of ["builderAdd(1)","builderRemove(0)","builderSetLength(0,'2')","builderSetBass(0,7)","builderTranspose(1)","builderPreset('g-jazz')","builderClear()","builderSet('bpm',140)","builderToggle('metronome',true)","builderTitle('Old tab')"]){
+  const old=boot({},new Map([[bkey,JSON.stringify({items:[{degree:2}]})]]));old.run('render=()=>{};toast=()=>{};window.confirm=()=>true;confirm=window.confirm');
+  old.ctx.localStorage.getItem=k=>shared.get(k)??null;old.ctx.localStorage.setItem=(k,v)=>shared.set(k,String(v));
+  old.run(edit);assert.equal(shared.get(bkey),saved,edit);
+  assert.equal(old.run('JSON.stringify([builder.items,builder.meter,builder.beats])'),JSON.stringify([richItems,7,5]),edit);
+ }
+ a.run('builderAdd(1)');a.run('builderAdd(1)');
+ assert.deepEqual(stored(bkey).items,[...richItems,{degree:1}]);assert.deepEqual([stored(bkey).meter,stored(bkey).beats],[7,5]);
+});
+test('Loading another tab drops Builder undo and selection, and says so in both languages',()=>{
+ for(const [lang,message] of [['en',/Updated with changes from another tab/],['vi',/Đã cập nhật theo thay đổi từ tab khác/]]){
+  const {shared,a,b,stored}=pbTabs();
+  a.run(`uiLang='${lang}';builderAdd(1);builderSelect(2)`);assert.equal(a.run('builderHistory.length'),1);
+  b.run("builderStore.sync();builderRemove(0);builderTitle('From B')");const saved=shared.get(bkey);
+  a.run('builderStore.sync()');
+  assert.equal(a.run('builderHistory.length'),0);assert.equal(a.run('builderSel'),null);assert.match(a.run('builderPage()'),message);
+  a.run('builderUndo()');assert.equal(shared.get(bkey),saved,'undo cannot bring back the replaced progression');
+  // A refused edit leaves nothing to undo either, and the next edit builds on the newer work.
+  b.run("builderAdd(3)");a.run('builderAdd(4)');assert.equal(a.run('builderHistory.length'),0);assert.equal(stored(bkey).title,'From B');
+ }
+});
+test('A stale tab sending an example to the Builder leaves the newer progression alone',()=>{
+ const {shared,a,b}=pbTabs();
+ b.run("builderTitle('Keep me')");const saved=shared.get(bkey);
+ a.run("go=()=>{};thSend()");assert.equal(shared.get(bkey),saved);assert.equal(a.run('builder.title'),'Keep me');
+});
+test('Saving a timed progression from one tab keeps songs another tab added or left damaged',()=>{
+ const {shared,a,b,stored}=pbTabs(),book='fretlab-songbook-v1';
+ b.run(`userSongs.push(${JSON.stringify(song('other','Other tab'))});songPersist()`);
+ a.run(`go=()=>{};openSong=()=>{};builder.items=${JSON.stringify(richItems)};builder.meter=3;builderSaveSong()`);
+ assert.equal(stored(book)[0].title,'Other tab');assert.equal(stored(book).length,2);
+ for(const chord of ['C13','C/E','G/B','F7♯9'])assert.ok(stored(book)[1].chart.replace(/#/g,'♯').includes(chord),chord);
+ assert.equal(stored(book)[1].beats,3);
+ // Damaged data written elsewhere is backed up as it was, then replaced by a readable list.
+ shared.set(book,'{oops');a.run('builderSaveSong()');
+ assert.equal(stored(book).length,3);assert.ok([...shared].some(([k,v])=>k.startsWith('fretlab-songbook-recovery-')&&v==='{oops'));
+});
+test('Damaged or hostile saves from another tab never break or reshape this one',()=>{
+ const {shared,a}=pbTabs();
+ const before=a.run('JSON.stringify(builder)');
+ for(const bad of ['{oops','null','7','{"items":"x"}']){shared.set(bkey,bad);assert.equal(a.run('builderStore.sync()'),false,bad);assert.equal(a.run('JSON.stringify(builder)'),before,bad);}
+ a.run('builderAdd(1)');assert.equal(JSON.parse(shared.get(bkey)).items.length,5);
+ shared.set(bkey,JSON.stringify({meter:99,beats:'x',mode:'__proto__',items:[{chord:'<img>'},{chord:'C13',beats:999,bass:3},null]}));
+ assert.equal(a.run('builderStore.sync()'),true);
+ assert.equal(a.run('JSON.stringify([builder.items,builder.meter??null,builder.beats,builder.mode])'),'[[{"chord":"C13"}],null,4,"major"]');
+ shared.set('fretlab-data-v1','{oops');a.run('save(()=>data.goal=45)');assert.equal(JSON.parse(shared.get('fretlab-data-v1')).goal,45);
+});
+
+// ---------- Stale timing edits in Play Along and Accompaniment ----------
+// Delivers another tab's storage event to this one through the listener app.js registers.
+const storageListener=tab=>{let listener;const add=tab.ctx.window.addEventListener;tab.ctx.window.addEventListener=(type,fn)=>{if(type==='storage')listener=fn};
+ const code=fs.readFileSync(path.join(root,'app.js'),'utf8'),start=code.indexOf("window.addEventListener?.('storage'");tab.run(code.slice(start,code.indexOf('render();\ninitUiLanguage',start)));
+ tab.ctx.window.addEventListener=add;return key=>listener({key});};
+const playPages={bass:{page:'bassplay',open:'bsOpen',build:'bsBuild',data:'bsSong',beats:'bsSetBeats',reset:'bsResetBeats',set:'bsSet',transpose:'bsTranspose'},piano:{page:'accompany',open:'paOpen',build:'paBuild',data:'paSong',beats:'paSetBeats',reset:'paResetBeats',set:'paSet',transpose:'paTranspose'}};
+const timingKey=id=>'fretlab-bass-song-v1-'+id;
+function timingTabs(){
+ const tabs=twoTabs({'fretlab-songbook-v1':JSON.stringify([{...song('mine','Mine'),chart:'| C | G |'}]),'fretlab-builder-v1':JSON.stringify({items:[{chord:'C'},{chord:'G'}]})});
+ for(const t of [tabs.a,tabs.b])t.run('var toasts=[];render=()=>{};toast=m=>toasts.push(m)');return tabs;
+}
+const openOn=(tab,p,id)=>tab.run(`page='${p.page}';${p.open}('${id}');${p.build}();0`);
+const changeSource=(tab,id,chords)=>tab.run(id==='builder'?`builder.items=${JSON.stringify(chords.map(chord=>({chord})))};builderPersist()`
+ :`userSongs[0].chart=${JSON.stringify('| '+chords.join(' | ')+' |')};songPersist()`);
+const viewed=(tab,p)=>tab.run(`${p.data}.chords.map(c=>c.label+':'+c.beats).join(' ')`);
+for(const [name,p] of Object.entries(playPages))for(const id of ['builder','song:mine'])for(const heard of [false,true]){
+ test(`A stale ${name} timing edit keeps newer lengths for ${id}, ${heard?'after':'before'} the storage events`,()=>{
+  const {shared,a,b}=timingTabs(),key=timingKey(id),deliver=storageListener(b);
+  openOn(b,p,id);assert.equal(viewed(b,p),'C:4 G:4');
+  changeSource(a,id,['Dm7','G7','Cmaj7']);openOn(a,p,id);a.run(`${p.beats}(0,8)`);
+  const saved=shared.get(key);assert.equal(JSON.parse(saved).beats['0'],8);
+  if(heard){
+   deliver(id==='builder'?'fretlab-builder-v1':'fretlab-songbook-v1');deliver(key);
+   assert.equal(viewed(b,p),'Dm7:8 G7:4 Cmaj7:4','the open page shows the newer chords and lengths');
+  }else{
+   b.run(`${p.beats}(1,2)`);
+   assert.equal(shared.get(key),saved,'the stale edit is refused');assert.equal(viewed(b,p),'Dm7:8 G7:4 Cmaj7:4');
+   assert.match(b.run('toasts.join()'),/changed in another tab/);
+  }
+  b.run(`${p.beats}(1,2)`);
+  assert.deepEqual(JSON.parse(shared.get(key)).beats,{0:8,1:2});assert.equal(JSON.parse(shared.get(key)).sig,JSON.parse(saved).sig);
+ });
+}
+test('A stale reset, tempo or transposition never replaces newer saved settings',()=>{
+ for(const [name,p] of Object.entries(playPages))for(const edit of [`${p.reset}()`,`${p.set}('bpm',150)`,`${p.beats}(0,2)`]){
+  const {shared,a,b}=timingTabs(),key=timingKey('song:mine');
+  openOn(b,p,'song:mine');openOn(a,p,'song:mine');a.run(`${p.beats}(0,8);${p.set}('bpm',66)`);const saved=shared.get(key);
+  b.run(edit);assert.equal(shared.get(key),saved,name+' '+edit);
+  assert.equal(b.run(`${p.data}.chords[0].beats+' '+${p.data}.bpm`),'8 66',name+' '+edit);
+  b.run(edit);assert.notEqual(shared.get(key),saved,name+' accepts '+edit+' once the page is current');
+ }
+ for(const p of Object.values(playPages)){
+  const {shared,a,b}=timingTabs(),key='fretlab-song-transpose-v1-mine';
+  openOn(b,p,'song:mine');changeSource(a,'song:mine',['Dm','Am']);a.run("userSongs[0].id;songTranspose=3;saveSongTranspose(userSongs[0])");const saved=shared.get(key);
+  b.run(`${p.transpose}(1)`);assert.equal(shared.get(key),saved);
+ }
+});
+test('Refreshing a play page stops playback, keeps a typed draft and ignores unrelated saves',()=>{
+ for(const [name,p] of Object.entries(playPages)){
+  const {a,b}=timingTabs(),deliver=storageListener(b),state=name==='bass'?'bsState':'paState',stop=name==='bass'?'bsStop':'paStop';
+  openOn(b,p,'song:mine');b.run(`var stops=0;${stop}=()=>{stops++;${state}='stopped'};${state}='paused'`);
+  a.run("userSongs.push("+JSON.stringify(song('other','Other'))+");songPersist()");deliver('fretlab-songbook-v1');
+  assert.equal(b.run('stops+" "+'+state),'0 paused',name+' is left alone by another song');
+  changeSource(a,'song:mine',['Am','F']);deliver('fretlab-songbook-v1');
+  assert.equal(b.run('stops+" "+'+state),'1 stopped',name);assert.equal(viewed(b,p),'Am:4 F:4');
+  // Chords still being typed stay in the box when the saved timing for typed chords changes.
+  const manual=name==='bass'?'manual':'accompany-manual',field=name==='bass'?'#bs-chart':'#pa-chart';
+  b.run(`${name==='bass'?'bsPrefs':'paPrefs'}.chart='| C | G |'`);openOn(b,p,'manual');
+  b.run(`var box={value:'| C | G | Em'},real=document.querySelector;document.querySelector=s=>s==='${field}'?box:s==='#view'?{set innerHTML(v){box.value='redrawn'},get innerHTML(){return ''}}:real(s);${name==='bass'?'bsRender=()=>{box.value="redrawn"}':'paRender=()=>{box.value="redrawn"}'}`);
+  a.run(`localStorage.setItem('${timingKey(manual)}',JSON.stringify({v:1,sig:'x',beats:{},bpm:99,base:80}))`);deliver(timingKey(manual));
+  assert.equal(b.run('box.value'),'| C | G | Em',name+' draft');assert.equal(b.run(p.data+'.bpm'),99);
+ }
 });

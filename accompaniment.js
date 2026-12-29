@@ -56,7 +56,16 @@ function paCleanPrefs(v){
 }
 let paPrefs={...paDefaults};
 try{paPrefs=paCleanPrefs(JSON.parse(localStorage.getItem(paPrefsKey)||'null'))}catch{}
-function paSavePrefs(){try{localStorage.setItem(paPrefsKey,JSON.stringify(paPrefs))}catch{}}
+// Another tab's saved choices are adopted; this tab keeps the source it has open and any chords still being typed.
+const paStore=flTabStore(paPrefsKey,raw=>{
+ let saved;try{saved=JSON.parse(raw)}catch{return false}
+ const open=page==='accompany',field=open?$('#pa-chart'):null,typed=field&&field.value.trim()!==paPrefs.chart?field.value:null;
+ if(open&&!paS.id)paS.id=paPrefs.source;
+ paPrefs=paCleanPrefs(saved);
+ if(open){paStop();paBuild();paRender();if(typed!==null&&$('#pa-chart'))$('#pa-chart').value=typed;}
+ return true;
+});
+function paSavePrefs(){try{if(!paStore.write(JSON.stringify(paPrefs)))bsStale()}catch{}}
 // Session state: what is open and what another page handed over. `fresh` re-reads a song's saved key.
 let paS={id:'',transpose:0,bpm:null,meter:null,from:0,to:null,sel:0,side:'a',fresh:true};
 
@@ -171,9 +180,12 @@ let paSong=null,paLine=null;
 const paPattern=()=>paS.side==='b'?paPrefs.other:paPrefs.pattern;
 // Typed chords keep their own timing record here; every other source shares one with Play Along.
 const paStoreId=id=>id==='manual'?paManualStore:id;
-function paBuild(){
+function paData(){
  const id=paS.id||paPrefs.source;
- paSong=bsRead(id,{transpose:paS.transpose,meter:paS.meter,bpm:paS.bpm,chart:paPrefs.chart,chartMeter:paPrefs.meter,key:-1,store:paStoreId(id)});
+ return bsRead(id,{transpose:paS.transpose,meter:paS.meter,bpm:paS.bpm,chart:paPrefs.chart,chartMeter:paPrefs.meter,key:-1,store:paStoreId(id)});
+}
+function paBuild(){
+ paSong=paData();
  paLine=paPlan(paSong,{pattern:paPattern(),level:paPrefs.level,loop:paPrefs.loop,from:paS.from,to:paS.to??undefined});
  return paLine;
 }
@@ -258,10 +270,27 @@ function paToggle(){
 }
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&paState==='playing')paPause()});
 
+// Newer saves, as in Play Along: redraw when the chords or saved timing changed, and refuse edits to an older view.
+function paRefresh(shown=paSong){
+ if(page!=='accompany'||!shown)return false;
+ const fresh=paData();if(bsVersion(fresh)===bsVersion(shown))return false;
+ const field=$('#pa-chart'),typed=field&&field.value.trim()!==paPrefs.chart?field.value:null;
+ paStop();
+ if(fresh.sig!==shown.sig){paS.from=0;paS.to=null;paS.sel=0;}
+ if(fresh.saved!==shown.saved)paS.bpm=null;
+ paBuild();paRender();if(typed!==null&&$('#pa-chart'))$('#pa-chart').value=typed;
+ return true;
+}
+function paOutdated(){
+ const shown=paSong;bsSyncSource(shown.id,paStore);
+ if(!paRefresh(shown))return false;
+ bsStale();return true;
+}
+
 // ---------- Links with other tools ----------
 function paOpen(id,handover={}){
  paStop();paS={id,transpose:handover.transpose||0,bpm:handover.bpm??null,meter:handover.meter??null,from:0,to:null,sel:handover.sel||0,side:'a',fresh:false};
- paPrefs.source=id;paSavePrefs();paLine=null;
+ paStore.sync();paPrefs.source=id;paSavePrefs();paLine=null;
 }
 function paFromSong(){
  const s=songCurrent();if(!s)return;
@@ -292,6 +321,7 @@ function paChoose(pattern){if(paPrefs.other===pattern)paPrefs.other=paPrefs.patt
 function paSet(key,value){
  // Tempo changes no notes, so nothing is redrawn and keyboard focus can move on from the field.
  if(key==='bpm'){
+  if(paOutdated())return;
   paPause();const bpm=flNumber(value,30,240,paSong.bpm);paS.bpm=bpm;bsSaveSource(paSong.store,{bpm},paSong);paSong.bpm=bpm;
   const input=$('#pa-bpm');if(input)input.value=bpm;return;
  }
@@ -315,11 +345,12 @@ function paSide(side){
 }
 function paEasier(){paApply(()=>{paChoose('ballad');paPrefs.level='easy';},'#pa-pattern',true);}
 function paSetBeats(i,value){
- const beats=Number(value);if(!Number.isInteger(i)||!paSong?.chords[i]||!bsBeatChoices.includes(beats))return;
+ const beats=Number(value);if(!Number.isInteger(i)||!paSong?.chords[i]||!bsBeatChoices.includes(beats)||paOutdated())return;
  paApply(()=>{bsSaveSource(paSong.store,{beats:{[i]:beats}},paSong);paAt=0;},'#pa-beats-'+i);
 }
-function paResetBeats(){paApply(()=>{bsSaveSource(paSong.store,{reset:true,beats:{}},paSong);paAt=0;},'#pa-reset');}
+function paResetBeats(){if(!paOutdated())paApply(()=>{bsSaveSource(paSong.store,{reset:true,beats:{}},paSong);paAt=0;},'#pa-reset');}
 function paTranspose(delta){
+ if(paOutdated())return;
  paApply(()=>{
   paS.transpose=Math.max(-11,Math.min(11,paS.transpose+delta));
   const song=songAll().find(s=>'song:'+s.id===paSong.id);
@@ -334,6 +365,7 @@ function paSource(value){
 function paTyped(){
  const text=flString($('#pa-chart')?.value,4000).trim(),check=bsChartChords(text,paPrefs.meter);
  if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#paChartError');if(node)node.textContent=check.crowded.length?bsCrowded(check.crowded,paPrefs.meter):cpT('Check these chords: ','Kiểm tra các hợp âm: ')+(check.unreadable.slice(0,5).join(', ')||cpT('none found','không tìm thấy'));return;}
+ if(paStore.sync()){const field=$('#pa-chart');if(field)field.value=text;bsStale();return;}
  paStop();paPrefs.chart=text;paS.from=0;paS.to=null;paS.sel=0;paSavePrefs();paBuild();paRender('#pa-chart');
 }
 function paSection(which,value){

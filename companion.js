@@ -24,8 +24,9 @@ function cpLoad(){
  if(Array.isArray(v.picked))cpPicked=[...new Set(v.picked.filter(m=>Number.isInteger(m)&&m>=24&&m<=107))].slice(0,10);
  cpFindStart=[24,36,48,60,72].includes(v.findStart)?v.findStart:cpFindStart;
 }
+const cpStore=flTabStore(cpKey_,()=>{cpLoad();cpHistory=[];if(page==='companion'){pianoStop(false);cpRender();}return true;});
 function cpSave(){
- try{localStorage.setItem(cpKey_,JSON.stringify({v:1,tab:cpTab,root:cpRoot,quality:cpQuality,type:cpType,inv:cpInv,oct:cpOct,seq:cpSeq,step:cpStep,style:cpStyle,locks:cpLocks,hand:cpHand,handOct:cpHandOct,fingers:cpFingers,picked:cpPicked,findStart:cpFindStart}))}catch{toast(cpT('Your selections could not be saved on this browser.','Không thể lưu lựa chọn trên trình duyệt này.'))}
+ try{if(!cpStore.write(JSON.stringify({v:1,tab:cpTab,root:cpRoot,quality:cpQuality,type:cpType,inv:cpInv,oct:cpOct,seq:cpSeq,step:cpStep,style:cpStyle,locks:cpLocks,hand:cpHand,handOct:cpHandOct,fingers:cpFingers,picked:cpPicked,findStart:cpFindStart})))toast(cpT('This changed in another tab. The latest version is shown; make your change again.','Nội dung này đã được đổi ở tab khác. Bản mới nhất đang hiển thị; hãy chỉnh lại lần nữa.'))}catch{toast(cpT('Your selections could not be saved on this browser.','Không thể lưu lựa chọn trên trình duyệt này.'))}
 }
 const cpT=(en,vi)=>uiLang==='vi'?vi:en;
 const cpMod=n=>((n%12)+12)%12;

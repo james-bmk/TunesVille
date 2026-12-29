@@ -5,7 +5,14 @@ const bfScaleModes={major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10],dorian:[0,2,3,
 const bfDefault={chart:'Dm7 | Fmaj7 | G7 | Cmaj7',key:0,mode:'major',style:'scale',bpm:80,beats:4,division:1,position:5,late:false,loop:false,click:true,variation:0};
 let bfDraft=null,bfPickRoot=null,bfPickQuality='',bfPickBass='',bfEditIndex=-1;
 let bf={...bfDefault},bfSelected=0,bfError='',bfSource='',bfPlaying=false,bfTimer=null,bfVoiceStops=new Set(),bfActive=-1;
-try{const v=JSON.parse(localStorage.getItem('fretlab-bass-fill-v1')||'null');if(v&&bfParse(v.chart).ok)bf={...bfDefault,...v,key:flNumber(v.key,0,11,0,true),mode:flOwn(bfScaleModes,v.mode)?v.mode:'major',style:flOwn(bfModes,v.style)?v.style:'scale',bpm:flNumber(v.bpm,40,220,80),beats:[3,4].includes(v.beats)?v.beats:4,division:v.division===2?2:1,position:flNumber(v.position,0,12,5,true),variation:flNumber(v.variation,0,2,0,true),loop:flBool(v.loop),click:flBool(v.click,true),late:flBool(v.late)};}catch{}
+function bfLoad(raw){
+ try{const v=JSON.parse(raw);if(!v||!bfParse(v.chart).ok)return false;bf={...bfDefault,...v,key:flNumber(v.key,0,11,0,true),mode:flOwn(bfScaleModes,v.mode)?v.mode:'major',style:flOwn(bfModes,v.style)?v.style:'scale',bpm:flNumber(v.bpm,40,220,80),beats:[3,4].includes(v.beats)?v.beats:4,division:v.division===2?2:1,position:flNumber(v.position,0,12,5,true),variation:flNumber(v.variation,0,2,0,true),loop:flBool(v.loop),click:flBool(v.click,true),late:flBool(v.late)};return true}catch{return false}
+}
+try{bfLoad(localStorage.getItem('fretlab-bass-fill-v1'))}catch{}
+const bfStore=flTabStore('fretlab-bass-fill-v1',raw=>{
+ if(!bfLoad(raw))return false;
+ bfStop(false);bfSelected=0;bfError='';bfDraft=null;bfPickerReset();bfRender();return true;
+});
 const bfT=(en,vi)=>typeof uiLang!=='undefined'&&uiLang==='vi'?vi:en;
 const bfEsc=s=>escapeHTML(s);
 const bfMod=n=>(n%12+12)%12;
@@ -16,7 +23,7 @@ function bfParse(raw){
  const chords=tokens.map(parseSongChord),bad=tokens.filter((_,i)=>!chords[i]);
  return bad.length?{ok:false,reason:'chord',bad}: {ok:true,chords};
 }
-function bfPersist(){try{localStorage.setItem('fretlab-bass-fill-v1',JSON.stringify(bf))}catch{}}
+function bfPersist(){try{if(!bfStore.write(JSON.stringify(bf)))toast('This changed in another tab. The latest version is shown; make your change again.')}catch{}}
 function bfPositions(pc){const out=[];for(let s=0;s<4;s++)for(let f=0;f<=20;f++){const midi=tuning.bass[s]+f;if(bfMod(midi)===pc)out.push({s,f,midi,pc})}return out}
 function bfAnchor(pc,pos){return bfPositions(pc).sort((a,b)=>bfAnchorCost(a,pos)-bfAnchorCost(b,pos))[0]}
 function bfAnchorCost(p,pos){return Math.abs(p.f-pos)*1.5+Math.max(0,p.midi-47)*1.25+Math.max(0,35-p.midi)*.08+p.s*.2}
