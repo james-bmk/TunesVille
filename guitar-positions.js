@@ -29,7 +29,7 @@ let gpPrefs=gpClean(null);
 try{gpPrefs=gpClean(JSON.parse(localStorage.getItem(gpKey)||'null'))}catch{}
 const gpStore=flTabStore(gpKey,raw=>{
  let saved;try{saved=JSON.parse(raw)}catch{return false}
- gpPrefs=gpClean(saved);if(page==='gchords'){gsStop();gsRender();}return true;
+ gpPrefs=gpClean(saved);if(page==='gchords'){gsStop();gsRender();}gaShapesChanged();return true;
 });
 const gpStale=()=>toast(gsT('This changed in another tab. The latest version is shown; make your change again.','Nội dung này đã được đổi ở tab khác. Bản mới nhất đang hiển thị; hãy chỉnh lại lần nữa.'));
 // Another tab changed a song or the progression: a source being shown here is read again.
@@ -39,10 +39,13 @@ function gpSave(change){
  if(gpStore.sync()){gpStale();return false;}
  change();
  try{if(!gpStore.write(JSON.stringify({v:1,...gpPrefs}))){gpStale();return false;}}catch{toast(gsT('This setting could not be saved on this browser.','Không thể lưu cài đặt này trên trình duyệt.'));}
- return true;
+ // Choices made now replace the shapes handed to Accompaniment earlier.
+ gaForgetShapes();return true;
 }
 
 // ---------- Planning ----------
+// A power chord is normally played low: two or three neighbouring strings from the E or A string.
+const gpPowerShape=v=>{const s=v.positions.map((f,i)=>f<0?-1:i).filter(i=>i>=0);return s.length<=3&&s[0]<=1&&s.at(-1)-s[0]===s.length-1;};
 // Shapes allowed for a chord. When nothing satisfies every preference, as few as possible are set aside.
 // `list` is what the planner chooses from; `options`, offered for picking by hand, also has inversions.
 function gpCandidates(c,prefs){
@@ -53,6 +56,7 @@ function gpCandidates(c,prefs){
  if(flOwn(gpFits,prefs.position))rules.push(['position',gpFits[prefs.position]]);
  if(prefs.noBarre)rules.push(['barre',v=>!v.barre]);
  rules.push(['level',v=>gsLevels.indexOf(v.level)<=max]);
+ if(c.q==='5')rules.push(['power',gpPowerShape]);
  const usual=gsPickVoicings(c,prefs.level).list;
  const pick=set=>{
   // Bit i set means rule i is set aside; earlier rules are given up first.
@@ -64,7 +68,7 @@ function gpCandidates(c,prefs){
  };
  const main=pick(rules),options=pick(rules.filter(r=>r[0]!=='root')).list;
  // An inversion is explained with the shape itself.
- return {list:main.list,options:[...new Set([...main.list,...options])],relaxed:rules.filter((_,i)=>main.drop>>i&1).map(r=>r[0]).filter(r=>r!=='root')};
+ return {list:main.list,options:[...new Set([...main.list,...options])],relaxed:rules.filter((_,i)=>main.drop>>i&1).map(r=>r[0]).filter(r=>r!=='root'&&r!=='power')};
 }
 // What changes between two shapes. A finger is held only when it stays on the same string and fret.
 function gpMove(a,b){
@@ -127,21 +131,23 @@ function gpUniform(keys,sets,loop,cost,start){
 }
 const gpPlanCache=new Map();
 // chords: parsed chords. choices: shapes picked by hand, keyed by chord (or place:chord when shapes may differ).
+// held: shapes already chosen for each place in the progression (ids, or null).
 // Returns, per chord, the chosen shape (null when none can be played), the shapes to choose from, the
 // preferences set aside and whether the shape was fixed by hand.
-function gpPlan(chords,prefs=gpPrefs,choices={},loop=true){
- const cacheId=JSON.stringify([chords.map(gpChordKey),prefs,choices,loop]),hit=gpPlanCache.get(cacheId);if(hit)return hit;
+function gpPlan(chords,prefs=gpPrefs,choices={},loop=true,held=[]){
+ const cacheId=JSON.stringify([chords.map(gpChordKey),prefs,choices,loop,held]),hit=gpPlanCache.get(cacheId);if(hit)return hit;
  const entries=chords.map((c,i)=>{
   const key=gpChordKey(c),found=gpCandidates(c,prefs);
   const byId=id=>id&&gsVoicings(c).find(v=>gpId(v)===id);
-  const picked=byId(choices[prefs.same?key:i+':'+key]),locked=byId(flOwn(prefs.locks,key)?prefs.locks[key]:null),fixed=picked||locked;
+  const picked=byId(held[i])||byId(choices[prefs.same?key:i+':'+key]),locked=byId(flOwn(prefs.locks,key)?prefs.locks[key]:null),fixed=picked||locked;
   return {key,list:found.list,options:found.options,relaxed:fixed?[]:found.relaxed,fixed:picked?'choice':locked?'lock':null,use:fixed?[fixed]:found.list};
  });
  const at=entries.map((e,i)=>e.use.length?i:-1).filter(i=>i>=0),path=entries.map(()=>null);
  if(at.length){
   const cost=gpMemo(),chain=at.map(i=>entries[i].use);
   let best=gpShortest(chain,loop,cost);
-  if(prefs.same)best=gpUniform(at.map(i=>entries[i].key),chain,loop,cost,best);
+  // A held shape may differ between two places of one chord, so each is kept as its own group.
+  if(prefs.same)best=gpUniform(at.map(i=>held[i]?entries[i].key+'#'+held[i]:entries[i].key),chain,loop,cost,best);
   at.forEach((i,n)=>{path[i]=best[n]});
  }
  const result={path,entries};
@@ -157,7 +163,7 @@ function gpCagedForm(c,v){
  const match=cagedShapes(c.pc,c.q==='m'?'minor':'major').find(s=>[0,12].some(up=>v.positions.every((f,n)=>f<0||s.positions[n]>=0&&s.positions[n]+up===f)));
  return match?match.name:null;
 }
-function gpTradeoffs(c,v,entry){
+function gpTradeoffs(c,v,entry,forms=true){
  const out=[];
  if(entry.relaxed.length)out.push(gsT('No shape for '+c.label+' has ','Không có thế '+c.label+' đạt ')+entry.relaxed.map(r=>gsT(...gpRelaxed[r])).join(gsT(' and ',' và '))+gsT(', so the closest one is shown.',', nên hiển thị thế gần nhất.'));
  if(v.omitted.length){
@@ -165,7 +171,7 @@ function gpTradeoffs(c,v,entry){
   out.push(gsT('Leaves out '+names+'. It is optional: the chord still sounds like '+c.label+', a little thinner.','Bỏ nốt '+names+'. Đây là nốt tùy chọn: hợp âm vẫn đúng chất '+c.label+', chỉ mỏng hơn một chút.'));
  }
  if(v.bass!==c.pc&&c.bass===c.pc)out.push(gsT('The lowest note is '+gsSpell(c,v.bass)+', not the root (an inversion). It saves hand movement but sounds less settled.','Nốt trầm nhất là '+gsSpell(c,v.bass)+', không phải nốt gốc (thế đảo). Đỡ di chuyển tay nhưng nghe kém vững hơn.'));
- const form=gpCagedForm(c,v);if(form)out.push(gsT('This is the CAGED '+form+' form.','Đây là hình '+form+' trong hệ CAGED.'));
+ const form=forms&&gpCagedForm(c,v);if(form)out.push(gsT('This is the CAGED '+form+' form.','Đây là hình '+form+' trong hệ CAGED.'));
  return out;
 }
 function gpAdvice(a,b){
@@ -186,10 +192,12 @@ function gpFacts(c,a,b){
 
 // ---------- The progression being worked on ----------
 // Session only: the source, the selected chord and hand-picked shapes are never stored.
-let gpSource='mine',gpStep=0,gpChoices={},gpShownData=null;
-const gpSources=()=>[['mine',gsT('Picked here','Chọn tại đây')],['builder',gsT('My progression (Progressions)','Vòng của tôi (Vòng hợp âm)')],...songAll().map(s=>['song:'+s.id,s.title])];
+let gpSource='mine',gpStep=0,gpChoices={},gpSent=null;
+const gpSources=()=>[['mine',gsT('Picked here','Chọn tại đây')],...(gpSent?[['sent',gsT('From Accompaniment','Từ Đệm đàn')]]:[]),['builder',gsT('My progression (Progressions)','Vòng của tôi (Vòng hợp âm)')],...songAll().map(s=>['song:'+s.id,s.title])];
 // The chords of a source. Songs and Progressions are read the same way Play Along reads them.
 function gpData(){
+ // The progression handed over by Accompaniment, as it was played there.
+ if(gpSource==='sent'&&gpSent)return {chords:gpSent.chords,problem:'',trimmed:false,loop:gpSent.loop};
  if(gpSource!=='mine'){
   const song=songAll().find(s=>'song:'+s.id===gpSource);
   if(gpSource==='builder'||song){
@@ -231,7 +239,7 @@ const gpChoiceKey=entry=>gpPrefs.same?entry.key:gpStep+':'+entry.key;
 function gpUse(id){
  gsStop();const {data,plan}=gpCurrent(),entry=plan.entries[gpStep],c=data.chords[gpStep];
  const v=c&&gsVoicings(c).find(x=>gpId(x)===id);if(!v)return;
- gpChoices[gpChoiceKey(entry)]=id;
+ gpChoices[gpChoiceKey(entry)]=id;gaForgetShapes();
  // A kept shape follows the choice, so it never fights it.
  if(flOwn(gpPrefs.locks,entry.key))gpSave(()=>{gpPrefs={...gpPrefs,locks:{...gpPrefs.locks,[entry.key]:id}};});
  gsRender();
@@ -266,7 +274,7 @@ function gpHearAll(){
 }
 
 // ---------- Links with other tools ----------
-function gpOpen(source){gsStop();gpSource=source;gpStep=0;gpChoices={};gcTab='changes';go('gchords');}
+function gpOpen(source,step=0,choices={}){gsStop();gpSource=source;gpStep=step;gpChoices={...choices};gcTab='changes';go('gchords');gsRender();}
 function gpFromSong(){const s=songCurrent();if(s){const at=songActive;gpOpen('song:'+s.id);gpStep=at;gsRender();}}
 function gpFromBuilder(){
  if(!builder.items.length){toast(gsT('Add a chord to your progression first.','Hãy thêm hợp âm vào vòng trước.'));return;}
@@ -298,7 +306,7 @@ function gcChangesView(){
  ${move?`<p>${escapeHTML(move)}</p>`:''}
  ${notes.map(n=>`<p class="small">${escapeHTML(n)}</p>`).join('')}
  ${v?`<div class="gs-stepper"><button type="button" class="btn secondary" data-gs-key="gp-prev" onclick="gpShapeStep(-1)" ${ranked.length<2?'disabled':''}>${gsT('Previous shape','Thế trước')}</button><span>${ranked.indexOf(v)+1} / ${ranked.length}</span><button type="button" class="btn secondary" data-gs-key="gp-next" onclick="gpShapeStep(1)" ${ranked.length<2?'disabled':''}>${gsT('Next shape','Thế sau')}</button></div>`:''}
- <div class="actions gp-actions"><button type="button" class="btn" onclick="gpHearAll()">${gsT('Hear the changes','Nghe chuyển hợp âm')}</button><button type="button" class="btn secondary" onclick="gpHear()" ${v?'':'disabled'}>${gsT('Hear this chord','Nghe hợp âm này')}</button><button type="button" class="btn ghost" onclick="gsStop()">${gsT('Stop','Dừng')}</button>${v?gsBtn(kept?gsT('Shape kept for '+c.label,'Đã giữ thế cho '+c.label):gsT('Keep this shape for '+c.label,'Giữ thế này cho '+c.label),'gpLock()',kept,'data-gs-key="gp-lock"'):''}</div>
+ <div class="actions gp-actions"><button type="button" class="btn secondary" onclick="gaFromPositions()">${gsT('Practise with a pattern','Tập với kiểu đệm')}</button><button type="button" class="btn" onclick="gpHearAll()">${gsT('Hear the changes','Nghe chuyển hợp âm')}</button><button type="button" class="btn secondary" onclick="gpHear()" ${v?'':'disabled'}>${gsT('Hear this chord','Nghe hợp âm này')}</button><button type="button" class="btn ghost" onclick="gsStop()">${gsT('Stop','Dừng')}</button>${v?gsBtn(kept?gsT('Shape kept for '+c.label,'Đã giữ thế cho '+c.label):gsT('Keep this shape for '+c.label,'Giữ thế này cho '+c.label),'gpLock()',kept,'data-gs-key="gp-lock"'):''}</div>
  <p class="small">${gsT('Numbers are fingers: 1 index, 2 middle, 3 ring, 4 little. × means do not sound that string, ○ means play it open.','Số là ngón tay: 1 trỏ, 2 giữa, 3 áp út, 4 út. × nghĩa là không để dây kêu, ○ là gảy dây buông.')}</p>
  ${v?fold('gp-compare',gsT('Compare shapes for ','So sánh các thế của ')+escapeHTML(c.label),`<p class="small">${gsT('Ranked by how easily each one fits between the chord before and after.','Xếp theo mức dễ nối với hợp âm trước và sau.')}</p><ol class="gp-options">${alternatives}</ol>`):''}
  ${fold('gp-prefs',gsT('Position and preferences','Vị trí và tùy chọn'),`${gsSelect('gpPosition',gsT('Where on the neck','Vị trí trên cần'),Object.entries(gpPositions).map(([k,n])=>[k,gsT(...n)]),gpPrefs.position,"gpSet('position',this.value)")}${gpCheck('compact',gsT('Compact shapes (3 frets at most)','Thế gọn (tối đa 3 ngăn)'))}${gpCheck('noBarre',gsT('No barre chords','Không dùng thế chặn'))}${gpCheck('inversions',gsT('Allow inversions (another chord note in the bass, smoother changes)','Cho phép thế đảo (nốt khác ở bè trầm, chuyển mượt hơn)'))}${gpCheck('same',gsT('Use the same shape every time a chord repeats','Hợp âm lặp lại dùng cùng một thế'))}<div class="actions"><button type="button" class="btn ghost" onclick="gpReset()" ${Object.keys(gpPrefs.locks).length||Object.keys(gpChoices).length?'':'disabled'}>${gsT('Release all kept and picked shapes','Bỏ mọi thế đã giữ và đã chọn')}</button></div>`)}

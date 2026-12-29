@@ -718,7 +718,7 @@ test('three instrument workspaces preset the instrument in every shared module',
   const bar=app.innerHTML.slice(app.innerHTML.indexOf('class="mobilebar"'));
   assert.deepEqual([...bar.matchAll(/data-workspace="(\w+)"/g)].map(m=>m[1]),['bass','piano','guitar']);
  }
- assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['bassplay','fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','accompany','songs','builder','theory','ear'],guitar:['fretboard','gchords','caged','songs','builder','theory','ear']}));
+ assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['bassplay','fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','accompany','songs','builder','theory','ear'],guitar:['fretboard','gchords','gaccompany','caged','songs','builder','theory','ear']}));
 });
 test('previous routes and cross-module links keep working and follow the instrument; the logo returns Home',()=>{
  const {run,app}=boot();
@@ -2027,4 +2027,311 @@ test('chord positions: the middle of the neck means frets 4 to 8, or the plan sa
  assert.equal(run(`(()=>{for(const level of gsLevels)for(let pc=0;pc<12;pc++)for(const q of Object.keys(cpQualities)){
   const c=gsChord(pc,q),r=gpPlan([c],{...gpDefaults,level,position:'middle',locks:{}}),v=r.path[0];
   if(!r.entries[0].relaxed.includes('position')&&(v.min<4||v.max>8))return c.label+' '+level+' '+v.positions}return ''})()`),'');
+});
+
+// ---------- Guitar accompaniment ----------
+// A page to play on: a fake audio clock and speakers that note down every string sounded.
+function gaBoot(seed={}){
+ const t=boot(seed);
+ t.run("page='gaccompany';render=()=>{};cancelAnimationFrame=()=>{};globalThis.toasts=[];toast=m=>toasts.push(m)");
+ return t;
+}
+const gaBuildOn=(run,set='')=>run(`gaS={id:gaS.id||gaPrefs.source,transpose:0,bpm:null,meter:null,from:0,to:null,sel:0,fresh:false};${set};gaBuild();0`);
+// Runs playback on a clock that only moves when told to, and returns every note with its start time.
+function gaRecord(run,seconds){
+ run(`globalThis.clock=0;globalThis.sounds=[];globalThis.timers=[];audio=()=>({currentTime:clock,state:'running'});
+  playNote=(m,d,i,v,when,cutoff)=>sounds.push({m,d,v,when,cutoff});clickSound=(accent,when)=>{sounds.push({click:accent,when});return ()=>{}};
+  setTimeout=fn=>{timers.push(fn);return timers.length};clearTimeout=()=>{timers.length=0};gaStart(0)`);
+ for(let t=0;t<seconds;t+=.1)run(`clock=${t.toFixed(2)};timers.splice(0).forEach(fn=>fn())`);
+ return JSON.parse(run('JSON.stringify(sounds)'));
+}
+
+test('accompaniment: every pattern fills every supported meter, and adapted bars are said to be adapted',()=>{
+ const {run,app}=gaBoot();
+ assert.equal(run(`(()=>{const bad=[];for(const [id,p] of Object.entries(gaPatterns)){
+  for(const beats of Object.keys(p.bars))if(gaSplit(id,p.bars[beats]).length!==beats*gaPerBeat(id))bad.push(id+' written '+beats);
+  for(const m of bsMeters){const bar=gaBar(id,m);if(bar.tokens.length!==m*gaPerBeat(id)||!bar.tokens.every(t=>gaCellList(id).includes(t)))bad.push(id+' '+m);
+   if(bar.adapted!==!p.bars[m]||bar.adapted&&!gaAdaptText(m))bad.push(id+' notice '+m)}
+  if(!gaGenres[p.genre]||[p.name,p.when,p.how,p.mistake].some(x=>x.length!==2||!x[0]||!x[1]))bad.push(id+' text')}
+  return bad.join()})()`),'');
+ assert.equal(run("[...new Set(Object.values(gaPatterns).map(p=>p.genre))].length"),7);
+ assert.equal(run("new Set(Object.values(gaPatterns).map(p=>p.kind+p.res+JSON.stringify(p.bars[4]))).size===Object.keys(gaPatterns).length"),true,'no two patterns are the same');
+ gaBuildOn(run,"gaPrefs.meter=5");
+ assert.match(run('gaccompanyPage()'),/was not written for 5 beats/);
+});
+
+test('accompaniment: notes stay on real strings of the chosen shape, in time, through mixed chord lengths',()=>{
+ const {run}=gaBoot();
+ for(const meter of [2,3,4,5,6,7,8]){
+  const problem=run(`(()=>{
+   const beats=[.5,1.5,1,3,4,2,7,16];let start=0;
+   const chords=['C','G/B','Am7','F','Bb','E7#9','Cm7b5','D/F#'].map((x,i)=>{const ticks=beats[i]*12,e={c:parseSongChord(x),ticks,start};start+=ticks;return e});
+   const data={meter:${meter},chords},path=gpPlan(chords.map(x=>x.c),gpDefaults).path;
+   for(const id of Object.keys(gaPatterns)){
+    const line=gaPlan(data,{chords:chords.map(x=>x.c),path,pattern:id});
+    if(line.total<start||line.total>=start+12)return id+' total';
+    for(const [i,s] of line.segments.entries()){
+     if(s.start!==chords[i].start||s.ticks!==chords[i].ticks)return id+' timing '+i;
+     const first=line.events[s.first];if(!first||first.at!==s.start||!first.notes.length)return id+' chord '+i+' does not sound when it starts';
+     for(const e of line.events.slice(s.first,s.first+s.count)){
+      if(e.at<s.start||e.at>=s.start+s.ticks||e.at%gaPatterns[id].res)return id+' placement';
+      if((e.token==='r'||e.token==='.')&&e.notes.length)return id+' rest sounds';
+      for(const n of e.notes){
+       if(path[i].positions[n.s]<0||n.midi!==gsOpen[n.s]+path[i].positions[n.s])return id+' string';
+       if(!(n.len>0)||e.at+n.len>s.start+s.ticks)return id+' note runs into the next chord';
+      }
+     }
+    }
+   }
+   return ''})()`);
+  assert.equal(problem,'','meter '+meter);
+ }
+});
+
+test('accompaniment: strokes move the right way, picking follows string numbers and alternate bass stays low',()=>{
+ const {run}=gaBoot();
+ const strings=token=>run(`(()=>{const c=parseSongChord('C'),v=gsVoicings(c).find(v=>v.positions.join()==='-1,3,2,0,1,0');return gaStrings('${token}',v,c).map(s=>6-s).join()})()`);
+ assert.equal(strings('d'),'5,4,3,2,1');assert.equal(strings('u'),'1,2,3,4');assert.equal(strings('p'),'5,4,3');
+ assert.equal(strings('B'),'5');assert.equal(strings('b'),'3','the fifth, G');assert.equal(strings('1'),'1');assert.equal(strings('3'),'3');assert.equal(strings('B1'),'5,1');
+ assert.equal(strings('r'),'');assert.equal(strings('.'),'');
+});
+
+test('accompaniment: power chords are used only when asked, never for diminished, augmented or slash chords',()=>{
+ const {run,app}=gaBoot();
+ gaBuildOn(run,"gaPrefs.pattern='rockEighths';gaPrefs.chart='| C | Am | Bdim | Caug | C/E |'");
+ assert.equal(run('gaShapes.chords.map(c=>c.label).join()'),'C,Am,Bdim,Caug,C/E');
+ gaBuildOn(run,"gaPrefs.power=true");
+ assert.equal(run('gaShapes.chords.map(c=>c.label).join()'),'C5,A5,Bdim,Caug,C/E');
+ assert.equal(run('gaShapes.path.slice(0,2).every(gpPowerShape)'),true,'power chords sit on the low strings');
+ assert.match(run('gaccompanyPage()'),/C → C5/);assert.equal(run('gaSong.chords.map(x=>x.label).join()'),'C,Am,Bdim,Caug,C/E','the chords themselves are unchanged');
+ gaBuildOn(run,"gaPrefs.pattern='balladStrum'");assert.equal(run('gaShapes.chords[0].label'),'C','only rock patterns');
+ assert.equal(run(`(()=>{for(const n of songNames){const v=gpPlan([parseSongChord(n+'5')],gpDefaults).path[0];if(!v||!gpPowerShape(v))return n}return ''})()`),'');
+});
+
+test('accompaniment: playback is scheduled on the audio clock with a count-in, loops at the right time and stops',()=>{
+ const {run}=gaBoot();
+ gaBuildOn(run,"gaPrefs.chart='| C | G |';gaPrefs.pattern='popEighths'");
+ run("gaS.bpm=120");run('gaBuild()');
+ const sounds=gaRecord(run,9),clicks=sounds.filter(s=>s.click!==undefined),notes=sounds.filter(s=>s.m!==undefined);
+ assert.deepEqual(clicks.slice(0,4).map(c=>c.click),[true,false,false,false],'one bar of count-in');
+ const origin=.08+4*.5;assert.ok(Math.abs(notes[0].when-origin)<1e-9);
+ // Two bars of four beats at 120 BPM last four seconds, then the pattern starts again exactly on time.
+ assert.ok(notes.some(n=>Math.abs(n.when-(origin+4))<1e-9),'second pass');
+ assert.ok(notes.every(n=>{const strum=(n.when-origin)/.25,late=(strum-Math.floor(strum+1e-6))*.25;return late<.09}),'every string is within one stroke of an eighth note');
+ run('gaStop()');const stoppedAt=run('sounds.length');run('timers.splice(0).forEach(fn=>fn())');
+ assert.equal(run('sounds.length'),stoppedAt);assert.equal(run('gaState'),'stopped');
+});
+
+test('accompaniment: tempo extremes and slow practice stay bounded, and a section can be looped',()=>{
+ const {run}=gaBoot();
+ gaBuildOn(run,"gaPrefs.chart='| C | F | G |'");
+ run("gaSet('bpm','9999')");assert.equal(run('gaSong.bpm'),240);
+ run("gaSet('bpm','1')");assert.equal(run('gaSong.bpm'),30);
+ run('gaPrefs.slow=true');assert.ok(Math.abs(run('gaBpm()')-20)<1e-9);
+ run("gaPrefs.slow=false;gaSection('from','1');gaSection('to','1')");
+ assert.equal(run('gaLine.segments.length'),1);assert.equal(run('gaLine.total'),48);
+ run("gaJump(2)");assert.equal(run('gaLine.segments.length'),3,'jumping outside the section plays everything again');
+});
+
+test('accompaniment: navigation and changing the source silence playback',()=>{
+ for(const action of ["gaSource('builder')","go('songs')","gaSet('pattern','funkGroove');gaStop()","gaOpen('manual')"]){
+  const {run}=gaBoot();
+  gaBuildOn(run);run('render=()=>{};window.scrollTo=()=>{}');
+  gaRecord(run,3);run('globalThis.stopped=0;noteVoices.add({stop(){stopped++}})');
+  run(action);
+  assert.equal(run('gaState'),'stopped',action);assert.equal(run('stopped'),1,action);assert.equal(run('gaTimer'),null,action);
+ }
+});
+
+test('accompaniment: tapping a cell changes one bar, is saved, and the original can be restored',()=>{
+ const {run,storage}=gaBoot();
+ gaBuildOn(run);
+ const before=run('gaLine.bar.tokens.join()');
+ run('gaEdit(1)');
+ assert.equal(run('gaLine.bar.tokens.join()'),before.replace('d,u','d,U'));
+ assert.equal(JSON.parse(storage.get('fretlab-guitar-accompany-v1')).edits['popEighths:4'].length,8);
+ run('gaEdit(99);gaEdit(-1);gaEdit(1.5)');
+ run('gaResetPattern()');assert.equal(run('gaLine.bar.tokens.join()'),before);
+ assert.deepEqual(JSON.parse(storage.get('fretlab-guitar-accompany-v1')).edits,{});
+});
+
+test('accompaniment: corrupted or hostile saved choices are ignored and shown safely',()=>{
+ for(const bad of ['{','null','[]',JSON.stringify({source:'evil',chart:{},meter:99,pattern:'__proto__',power:'yes',edits:{'popEighths:4':['<img>'],'nope:4':[],'popSync:4':['d']}})]){
+  const {run}=gaBoot({'fretlab-guitar-accompany-v1':bad});
+  assert.equal(run('JSON.stringify([gaPrefs.source,gaPrefs.meter,gaPrefs.pattern,gaPrefs.power,gaPrefs.edits])'),'["manual",4,"popEighths",false,{}]',bad);
+ }
+ const {run}=gaBoot({'fretlab-guitar-accompany-v1':JSON.stringify({chart:'| <img src=x onerror=alert(1)> |'})});
+ gaBuildOn(run);assert.doesNotMatch(run('gaccompanyPage()'),/<img src=x/);
+});
+
+test('accompaniment: a tab holding older choices does not overwrite newer ones',()=>{
+ const {a,b,stored}=twoTabs();
+ for(const t of [a,b])t.run("render=()=>{};toast=()=>{}");
+ a.run("gaS.id='manual';gaBuild();gaSet('pattern','funkGroove')");
+ b.run("gaS.id='manual';gaBuild();gaSet('loop',false)");
+ assert.equal(stored('fretlab-guitar-accompany-v1').pattern,'funkGroove');assert.equal(stored('fretlab-guitar-accompany-v1').loop,true);
+ assert.equal(b.run('gaPrefs.pattern'),'funkGroove');
+});
+
+test('accompaniment: songs, progressions and picked chords open with their own chords, in both languages',()=>{
+ const songs=JSON.stringify([{...song('t1','Test song'),chart:'| C Am | F | G |'}]);
+ const {run,storage}=gaBoot({'fretlab-songbook-v1':songs});
+ run('render=()=>{};window.scrollTo=()=>{};builderAdd(0);builderAdd(3)');
+ const songsBefore=storage.get('fretlab-songbook-v1'),builderBefore=storage.get('fretlab-builder-v1');
+ for(const lang of ['en','vi'])for(const source of ['manual','picked','builder','song:t1','song:city']){
+  run(`uiLang='${lang}';gaOpen('${source}');gaBuild()`);
+  const html=run('gaccompanyPage()');assert.doesNotMatch(html,/undefined|NaN|\[object/,source+' '+lang);assert.match(html,/ga-grid/,source);
+ }
+ run("gaOpen('song:t1');gaBuild()");assert.equal(run('gaSong.chords.map(x=>x.label+x.beats).join()'),'C2,Am2,F4,G4');
+ run("gaOpen('picked');gaBuild()");assert.equal(run('gaSong.chords.map(x=>x.label).join()'),'C,Am,F,G');
+ run("gaOpen('song:gone');gaBuild()");assert.match(run('gaccompanyPage()'),/bfg-warning/);
+ run("gpOpen('builder')");run('gaFromPositions()');assert.equal(run('gaPrefs.source'),'builder');assert.equal(run('page'),'gaccompany');
+ assert.equal(storage.get('fretlab-songbook-v1'),songsBefore);assert.equal(storage.get('fretlab-builder-v1'),builderBefore);
+});
+
+// A Web Audio stand-in that keeps each oscillator's scheduled start and stop, so the real playNote runs.
+const gaFakeAudio=run=>run(`globalThis.clock=0;globalThis.oscs=[];
+ {const p={value:0,setValueAtTime(){},exponentialRampToValueAtTime(){},cancelScheduledValues(){},setTargetAtTime(){}},node=x=>({connect(n){return n},disconnect(){},...x});
+ audio=()=>({get currentTime(){return clock},destination:{},createGain:()=>node({gain:{...p}}),createBiquadFilter:()=>node({frequency:{value:0},Q:{value:0}}),
+  createOscillator:()=>{const o=node({frequency:{value:0},start(t){o.from=t},stop(t){o.until=t}});oscs.push(o);return o}});}
+ clickSound=()=>()=>{};setTimeout=()=>1;clearTimeout=()=>{};`);
+// Every note must start inside its stroke and end by the time its string, stroke or chord is over.
+const gaLate=run=>run(`(()=>{const {origin,spt,total,at}=gaRun,eps=1e-6;
+ if(!oscs.length)return 'silent';
+ for(let k=0;k<oscs.length;k+=4){
+  const o=oscs[k],midi=Math.round(69+12*Math.log2(o.frequency.value/440)),tick=(o.from-origin)/spt;
+  const pass=Math.floor((tick+eps)/total),inPass=tick-pass*total;
+  const e=gaLine.events.filter(e=>e.notes.length&&e.at<=Math.max(inPass,pass?0:at)+eps).at(-1),n=e?.notes.find(n=>n.midi===midi);
+  if(!n)return 'stray note '+midi+' at '+tick;
+  const due=origin+(pass*total+e.at+n.len)*spt,s=gaLine.segments.find(s=>e.at>=s.start&&e.at<s.start+s.ticks);
+  if(!(o.until>o.from))return 'empty note';
+  if(o.until>due+eps)return 'ends '+(o.until-due)+'s late, '+e.token+' at '+e.at;
+  if(o.until>origin+(pass*total+s.start+s.ticks)*spt+eps)return 'crosses into the next chord';
+  for(let h=1;h<4;h++)if(oscs[k+h].from!==o.from||oscs[k+h].until!==o.until)return 'partials differ';
+ }
+ return ''})()`);
+const gaRunFor=(run,seconds)=>{for(let t=0;t<seconds;t+=.05)run('clock+=.05;gaPump()');};
+
+test('accompaniment: at any tempo, every scheduled note ends before the next stroke, rest or chord',()=>{
+ const {run}=gaBoot();
+ run("builder.items=[{chord:'C',beats:1.5},{chord:'G',beats:.5},{chord:'Am7',beats:3},{chord:'F',beats:1},{chord:'E7#9',beats:4}]");
+ gaFakeAudio(run);
+ for(const id of JSON.parse(run('JSON.stringify(Object.keys(gaPatterns))')))for(const bpm of [30,97,180,240]){
+  run(`gaStop();gaS={id:'builder',transpose:0,bpm:${bpm},meter:null,from:0,to:null,sel:0,held:null,fresh:false};gaPrefs.pattern='${id}';gaPrefs.countIn=false;gaBuild();clock=0;oscs.length=0;gaStart(0,false)`);
+  const seconds=run('gaLine.total*gaRun.spt');
+  gaRunFor(run,seconds*1.3);
+  assert.equal(gaLate(run),'',id+' '+bpm);
+  // Pausing and resuming inside held notes keeps the same limits.
+  run('gaPause();clock+=1;oscs.length=0;gaStart(gaAt,false)');gaRunFor(run,seconds);
+  assert.equal(gaLate(run),'',id+' '+bpm+' resumed');
+ }
+ assert.equal(run('toasts.join()'),'');
+});
+
+test('accompaniment: Stop cancels notes that are scheduled but not yet sounding',()=>{
+ const {run}=gaBoot();
+ gaFakeAudio(run);
+ run("gaS.id='manual';gaBuild();gaS.bpm=60;gaBuild();gaStart(0,false);clock=.07;gaPump()");
+ assert.ok(run('oscs.some(o=>o.from>clock)'));
+ run('gaStop()');
+ assert.equal(run('oscs.filter(o=>o.from>clock&&o.until>o.from).length'),0);
+});
+
+test('accompaniment: a section that starts or ends between beats keeps its lengths and says what is added',()=>{
+ const {run}=gaBoot();
+ run("builder.items=[{chord:'C',beats:1.5}]");
+ gaBuildOn(run,"gaS.id='builder';gaS.bpm=120");
+ assert.equal(run('JSON.stringify([gaLine.segments[0].ticks,gaLine.total,gaLine.lead,gaLine.tail])'),'[18,24,0,6]');
+ assert.match(run('gaccompanyPage()'),/rest of 0\.5 beat after the last chord so the metronome stays steady/);
+ const clicks=gaRecord(run,5).filter(s=>s.click!==undefined).map(c=>c.when);
+ assert.ok(clicks.length>8);
+ clicks.slice(1).forEach((t,i)=>assert.ok(Math.abs(t-clicks[i]-.5)<1e-9,'the metronome is steady across repeats'));
+ run('gaStop()');
+ run("builder.items=[{chord:'C',beats:1.5},{chord:'G',beats:1.5}]");gaBuildOn(run,"gaS.id='builder';gaS.from=1");
+ assert.equal(run('JSON.stringify([gaLine.segments[0].ticks,gaLine.lead,gaLine.tail])'),'[18,6,0]');
+ run("uiLang='vi'");assert.match(run('gaccompanyPage()'),/0\.5 phách trước hợp âm đầu/);
+ gaBuildOn(run,"gaS.id='manual'");assert.equal(run('gaLine.lead+gaLine.tail'),0);assert.doesNotMatch(run('gaccompanyPage()'),/khoảng nghỉ/);
+});
+
+test('accompaniment: hearing one chord plays the chord on screen, with Stop working until it ends',()=>{
+ for(const [action,cancels] of [['gaStop()',true],["go('songs')",true],['gaStart(0)',true],['gaJump(0)',true],['timers.splice(0).forEach(t=>t.fn())',false]]){
+  const {run,ctx}=gaBoot(),stop={},status={};
+  ctx.document.querySelector=s=>s==='#ga-stop'?stop:s==='#gaStatus'?status:s==='#toast'?{classList:{add(){},remove(){}}}:s==='#app'?{}:null;
+  run(`window.scrollTo=()=>{};globalThis.played=[];playNote=m=>played.push(m);audio=()=>({currentTime:0});clickSound=()=>()=>{};
+   globalThis.timers=[];setTimeout=(fn,ms)=>{const t={fn,ms};timers.push(t);return t};clearTimeout=t=>{const i=timers.indexOf(t);if(i>=0)timers.splice(i,1)}`);
+  gaBuildOn(run,"gaS.id='manual';gaS.sel=2");
+  run('gaHearChord()');
+  assert.equal(stop.disabled,false,'Stop is available');assert.equal(run('gaS.sel'),2);
+  assert.doesNotMatch(run('gaccompanyPage()'),/id="ga-stop"[^>]*disabled/);
+  // The strum's own timers are the short ones; run them, then look at what sounded.
+  run('timers.filter(t=>t.ms<1000).forEach(t=>{t.fn();clearTimeout(t)})');
+  assert.equal(run("played.join()===gaShapes.path[2].positions.map((f,s)=>f<0?null:gsOpen[s]+f).filter(m=>m!==null).join()"),true,'the third chord, not the first');
+  run('played.length=0;gaHearChord()');
+  run(action);
+  if(cancels){run('timers.filter(t=>t.ms<300).forEach(t=>t.fn())');if(action!=='gaStart(0)')assert.equal(run('played.length'),0,action+' cancels pending notes');assert.equal(run('gaPreview'),null,action);}
+  else{assert.equal(run('gaPreview'),null);assert.equal(stop.disabled,true,'idle again');assert.equal(status.textContent,'Ready.');}
+  if(action==='gaStop()'){assert.equal(stop.disabled,true);assert.equal(run('gaS.sel'),2,'the chord stays on screen');}
+ }
+});
+
+test('accompaniment: shapes selected or kept in Chord positions arrive as they are, place by place',()=>{
+ const {run}=gaBoot();
+ run("window.scrollTo=()=>{};gcSeq=[{pc:0,q:''},{pc:5,q:''},{pc:0,q:''},{pc:7,q:'7'}];page='gchords';gcTab='changes';gpSet('level','advanced');gpSet('same',false)");
+ const pick=(step,nth)=>run(`gpStep=${step};{const list=gpRanked(),now=gpCurrent().plan.path[${step}];gpUse(gpId(list.filter(v=>v!==now)[${nth}]))}`);
+ pick(1,0);run('gpStep=1;gpLock()');pick(0,0);pick(2,1);
+ const shown=run('gpCurrent().plan.path.map(gpId).join(" ")');
+ assert.notEqual(shown.split(' ')[0],shown.split(' ')[2],'one chord, two shapes');
+ run('gaFromPositions();gaBuild()');
+ assert.equal(run('gaShapes.path.map(gpId).join(" ")'),shown);
+ // Keeping the same shape everywhere still honours what was shown.
+ run("page='gchords';gpSet('same',true)");
+ const same=run('gpCurrent().plan.path.map(gpId).join(" ")');
+ run('gaFromPositions();gaBuild()');assert.equal(run('gaShapes.path.map(gpId).join(" ")'),same);
+ // Back again, the hand-picked shapes are still picked.
+ run('gaPositions()');assert.equal(run('page'),'gchords');assert.equal(run('gpCurrent().plan.path.map(gpId).join(" ")'),same);
+ // Transposed chords get new shapes, and returning to the old key brings the held ones back.
+ run('gaFromPositions();gaBuild();gaTranspose(2)');assert.equal(run('gaShapes.chords[0].label'),'D');assert.equal(run('gaShapes.path.every(Boolean)'),true);
+ run('gaTranspose(-2)');assert.equal(run('gaShapes.path.map(gpId).join(" ")'),same);
+ // A new choice made afterwards wins over what was carried over.
+ run("gaSet('level','beginner')");assert.equal(run('gaS.held'),null);
+});
+
+test('accompaniment: going back to Chord positions keeps the chords and key being played',()=>{
+ const songs=JSON.stringify([{...song('t1','Test song'),chart:'| D | A |'}]);
+ const {run}=gaBoot({'fretlab-songbook-v1':songs});
+ run("window.scrollTo=()=>{};render=()=>{};builderAdd(0);builderAdd(3)");
+ const labels=()=>run('gpData().chords.map(c=>c.label).join()'),mine=()=>run('gaSong.chords.map(x=>x.c.label).join()');
+ for(const [source,transpose] of [['manual',0],['manual',2],['picked',-1],['builder',3],['builder',0],['picked',0],['song:t1',0],['song:t1',2]]){
+  run(`gaOpen('${source}');gaS.transpose=0;gaPrefs.chart='| Bm7 | E9 | Amaj7 |';page='gaccompany';gaBuild()`);
+  for(let i=0;i<Math.abs(transpose);i++)run(`gaTranspose(${Math.sign(transpose)})`);
+  const played=mine(),shift=run('gaS.transpose');
+  run('gaPositions()');
+  assert.equal(labels(),played,source+' '+transpose);
+  run('gaFromPositions();gaBuild()');
+  assert.equal(mine(),played,source+' '+transpose+' round trip');
+  assert.equal(run('gaS.id'),source);assert.equal(run('gaS.transpose'),shift);
+ }
+ run("gaOpen('manual');gaPrefs.chart='| Bm7 | E9 |';page='gaccompany';gaBuild();gaPositions()");
+ assert.equal(run('gpSource'),'sent');assert.equal(labels(),'Bm7,E9','not the chords picked in Chord positions');
+});
+
+test('accompaniment: a chord preview is silenced before the chord, key or shape on screen changes',()=>{
+ const changes=['gaTranspose(2)','gaTranspose(-1)',"gaSet('level','advanced')","gaSet('power',true)","gaSet('meter','3')","gaSet('pattern','rockEighths')",
+  'gaSetBeats(0,2)','gaResetBeats()','gaEdit(0)','gaResetPattern()','gaJump(0)',"gaSection('from','1')","gaSource('builder')",'gaTyped()','gaShapesChanged()'];
+ for(const change of changes){
+  const {run,ctx}=gaBoot(),stop={},status={},chart={value:'| A | D |'};
+  ctx.document.querySelector=s=>s==='#ga-stop'?stop:s==='#gaStatus'?status:s==='#ga-chart'?chart:s==='#toast'?{classList:{add(){},remove(){}}}:s==='#app'?{}:null;
+  run(`window.scrollTo=()=>{};globalThis.played=[];playNote=m=>played.push(m);audio=()=>({currentTime:0});clickSound=()=>()=>{};builderAdd(0);
+   globalThis.timers=[];setTimeout=(fn,ms)=>{const t={fn,ms};timers.push(t);return t};clearTimeout=t=>{const i=timers.indexOf(t);if(i>=0)timers.splice(i,1)}`);
+  gaBuildOn(run,"gaS.id='manual';gaPrefs.pattern='rockEighths';gaPrefs.chart='| E | C |';gaS.sel=0");
+  run('gaHearChord();globalThis.silenced=0;noteVoices.add({stop(){silenced++}})');
+  assert.ok(run('timers.filter(t=>t.ms<300).length')>0,'notes are waiting');
+  run(change);
+  run('timers.splice(0).forEach(t=>t.fn())');
+  assert.equal(run('played.length'),0,change+' cancels the pending notes');
+  assert.equal(run('silenced'),1,change+' stops what is sounding');
+  assert.equal(run('gaPreview'),null,change);
+  assert.equal(stop.disabled,true,change+' leaves Stop idle');
+  assert.equal(status.textContent,'Ready.',change);
+ }
 });
