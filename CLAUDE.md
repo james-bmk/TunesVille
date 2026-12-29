@@ -18,6 +18,7 @@ Shared modules take their instrument from the active workspace. Root files are t
 | Piano Companion: voicings, voice leading, two hands, chord finder (bilingual in file) | `companion.js`, `companion.css` |
 | Piano Accompaniment: two-hand patterns, beat grid, playback (bilingual in file; reuses Companion voicings and Bass Song timing) | `accompaniment.js`, `accompaniment.css` |
 | Songs: songbook, chord charts, import, transpose | `songs.js`, `discovery.js`, `spotify-local.js`, `chord-csv-worker.js` |
+| Chord Intelligence: meaning, comparison and key context inside Piano Companion and Guitar Chord Studio (bilingual in file; no storage) | `chord-intel.js`, `chord-intel.css` |
 | Progression Builder | `builder.js` |
 | Bass Song Companion: play along with grooves | `bass-song.js`, `bass-song.css` |
 | Bass Fill Builder | `bass-fill.js`, `bass-fill.css`, `bass-genre.js`, `bass-genre.css`, `bass-editor.js`, `bass-editor.css` |

@@ -227,6 +227,7 @@ function gcChordView(){
  ${v&&v.omitted.length?`<p class="small">${gsT('This shape leaves out: ','Thế này bỏ các nốt: ')}${escapeHTML(v.omitted.map(p=>gsSpell(c,p)+' ('+c.labels[c.pcs.indexOf(p)]+')').join(', '))}. ${gsT('The chord keeps its character without them.','Hợp âm vẫn giữ được nét riêng khi thiếu chúng.')}</p>`:''}
  ${fold('gc-more',gsT('More chord types','Thêm loại hợp âm'),`<div class="gs-chips">${chips(gsMore)}</div>`)}
  ${fold('gc-theory',gsT('Notes, inversions and barre','Nốt, thế đảo và thế chặn'),`<p>${gsT('Chord tones','Các nốt hợp âm')}: ${escapeHTML(c.pcs.map((p,i)=>gsSpell(c,p)+' ('+c.labels[i]+')').join(' · '))}</p><p class="small">${gsT('An inversion puts a chord tone other than the root at the bottom. A barre is one finger pressing several strings.','Thế đảo đặt một nốt hợp âm khác nốt gốc ở dưới cùng. Thế chặn (barre) là một ngón bấm nhiều dây.')}</p>${gsSelect('gcBass',gsT('Lowest note','Nốt trầm nhất'),[['all',gsT('Any chord tone','Bất kỳ nốt hợp âm')],['root',gsT('Root only','Chỉ nốt gốc')],['inversions',gsT('Inversions only','Chỉ thế đảo')]],gcBass,"gcSet('bass',this.value)")}`)}
+ ${ciPanel('guitar')}
  </section>`;
 }
 function gcAdd(){gsStop();if(gcSeq.length<8){gcSeq.push({pc:gcRoot,q:gcQuality});gcStep=gcSeq.length-1}gsRender()}

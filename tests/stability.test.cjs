@@ -1463,3 +1463,78 @@ test('Play Along and Accompaniment pick up a transposition changed on the other 
  // Redrawing the page without leaving it (as a language change does) keeps the key in use.
  run("bsTranspose(3);bsStop();render()");assert.equal(keys('bs'),'3:E♭');
 });
+const ciBoot=()=>{const b=boot();b.run("render=()=>{};cpRender=()=>{};gsRender=()=>{}");b.ctx.scrollY=0;return b;};
+test('Chord Intelligence covers every supported quality in all 12 roots with matching formulas and examples',()=>{
+ const {run}=ciBoot();
+ const count=run(`(()=>{let n=0;const offsets={'1':0,'2':2,'♭3':3,'3':4,'4':5,'♭5':6,'5':7,'♯5':8,'6':9,'𝄫7':9,'♭7':10,'7':11,'♭9':1,'9':2,'♯9':3,'11':5,'13':9};
+  for(const q of Object.keys(cpQualities)){const family=ciFamily(q);if(!ciQualities[q]||!ciNext[family]||!ciBefore[family]||!ciExamples[family])throw Error('missing data '+q);
+   for(let pc=0;pc<12;pc++){const c=cpChord(pc,q);
+    c.labels.forEach((l,i)=>{if(c.pcs[i]!==(pc+offsets[l])%12)throw Error(c.label+' formula '+l);if(songPC(ciName(c,c.pcs[i]).replace(/𝄫/g,'bb'))!==c.pcs[i])throw Error(c.label+' spelling '+l);});
+    for(const i of [0,1]){const chords=ciExample(c,i);for(const x of chords)if(!parseSongChord(x.raw))throw Error('builder cannot read '+x.raw);
+     if(!chords.some(x=>x.pc===pc&&x.q===ciBuildable(q)))throw Error('example misses '+c.label);}
+    for(const s of ciScalesFor(c))if(!c.pcs.every((p,j)=>s.pcs.includes(p)||c.labels[j]==='5'))throw Error(c.label+' scale '+s.name[0]);
+    for(const minor of [false,true])for(const key of [0,pc]){ciKey=key;ciMinor=minor;const x=ciContext(c);if(!x.roles.length||x.roles.some(r=>!r||/undefined/.test(r))||!x.roman)throw Error(c.label+' context');}
+    cpRoot=pc;cpQuality=q;for(const lang of ['en','vi']){uiLang=lang;const html=ciPanel('piano');if(/undefined|NaN/.test(html))throw Error(c.label+' renders '+html.match(/.{40}(undefined|NaN).{40}/)?.[0]);}
+    n++;}}
+  return n})()`);
+ assert.equal(count,run('Object.keys(cpQualities).length*12'));
+});
+test('Chord comparisons name shared, added, removed and changed notes with correct spelling',()=>{
+ const {run}=ciBoot();
+ const diff=(a,b)=>run(`(()=>{const a=cpChord(${a}),b=cpChord(${b}),d=ciDiff(a,b);return JSON.stringify([ciNames(a,d.shared),ciNames(b,d.added),ciNames(a,d.removed),d.changed.map(([x,y])=>ciName(a,x)+'>'+ciName(b,y)).join()])})()`);
+ assert.equal(diff("0,''","0,'add9'"),'["C E G","D","",""]');
+ assert.equal(diff("0,'7'","0,'maj7'"),'["C E G","","","B♭>B"]');
+ assert.equal(diff("0,'sus2'","0,'sus4'"),'["C G","","","D>F"]');
+ assert.equal(diff("0,'m7'","0,'m9'"),'["C E♭ G B♭","D","",""]');
+ assert.equal(diff("0,'maj7'","0,'maj9'"),'["C E G B","D","",""]');
+ assert.equal(diff("3,''","3,'m'"),'["E♭ B♭","","","G>G♭"]');
+ assert.equal(diff("6,'7'","6,'maj7'"),'["F♯ A♯ C♯","","","E>E♯"]');
+ assert.equal(diff("0,''","9,'m'"),'["C E","A","G",""]');
+ assert.match(run("ciDiffText(cpChord(0,''),cpChord(0,'m')).join(' ')"),/E \(3\) → E♭ \(♭3\): moves down a half step\..*major to minor/);
+ // Presets keep the chosen root and follow it when the root changes.
+ run('cpRoot=5;ciPreset("piano",1)');assert.equal(run('cpChord(cpRoot,cpQuality).label+" "+ciOtherChord(cpChord(cpRoot,cpQuality)).label'),'F7 Fmaj7');
+ run('cpRoot=10');assert.equal(run('ciOtherChord(ciSelected("piano")).label'),'B♭maj7');
+});
+test('Chord key context separates diatonic, borrowed and secondary chords',()=>{
+ const {run}=ciBoot();
+ const context=(pc,q,key,minor)=>run(`ciKey=${key};ciMinor=${minor};(x=>[x.inKey,x.roman,x.roles.join('; ')])(ciContext(cpChord(${pc},'${q}'))).join('|')`);
+ assert.match(context(7,'7',0,false),/^true\|V7\|dominant/);
+ assert.match(context(2,'m7',0,false),/^true\|ii7\|pre-dominant/);
+ assert.match(context(2,'7',0,false),/^false\|II7\|secondary dominant: a temporary V leading to G/);
+ assert.match(context(5,'m',0,false),/^false\|iv\|borrowed from the parallel minor/);
+ assert.match(context(4,'7',9,true),/^false\|V7\|from harmonic minor/);
+ assert.match(context(1,'7',0,false),/tritone substitute/);
+ assert.match(context(7,'7b9',0,false),/leading home/);
+ assert.match(context(11,'m7b5',0,false),/^true\|viiø7\|/);
+});
+test('Chord Intelligence rejects bad input, stays escaped, stores nothing and hands progressions to the Builder',()=>{
+ const {run,ctx,storage}=ciBoot();
+ const before=JSON.stringify([...storage]);
+ run(`for(const v of ['13x','<img>',-1,null,1.5]){ciSetKey('piano',v);ciSetOtherRoot('piano',v);ciSetOtherQuality('piano',v);ciLoad('piano',v,'m');ciLoad('guitar',0,v)}ciSetOtherQuality('piano','__proto__');ciPreset('piano',99);ciSend('piano',7)`);
+ assert.equal(run('JSON.stringify([ciKey,ciOther.offset,ciOther.q,cpRoot,cpQuality])'),'[0,0,"add9",0,""]');
+ assert.doesNotMatch(run("ciPanel('piano')+ciPanel('guitar')"),/<img|onclick="[^"]*&/);
+ assert.equal(JSON.stringify([...storage]),before,'viewing and bad input write nothing');
+ ctx.confirm=()=>false;run("cpRoot=0;cpQuality='13';ciKey=5;ciSend('piano',0)");assert.equal(run('builder.items[0].degree'),0,'declined, nothing replaced');
+ ctx.confirm=()=>true;run("ciSend('piano',0)");
+ assert.equal(run('page'),'builder');assert.equal(run('JSON.stringify([builder.key,builder.mode,builder.items.map(x=>x.chord)])'),'[5,"major",["Gm7","C9","Fmaj7"]]');
+ assert.equal(run('builder.items.map(x=>builderEntry(x).quality.label).join()'),'Gm7,C9,Fmaj7');
+ assert.match(run("page='companion';cpQuality='13';ciPanel('piano')"),/examples use C9/);
+ assert.equal(run('Object.keys(JSON.parse(localStorage.getItem("fretlab-builder-v1"))).sort().join()'),'beats,bpm,instrument,items,key,loop,metronome,mode,title,voicing');
+});
+test('Chord Intelligence sits in both chord tools, opens the other one and stops sound on changes',()=>{
+ const {run}=ciBoot();
+ assert.match(run('cpPage()'),/class="ci-content"/);assert.match(run('gcChordView()'),/class="ci-content"/);
+ assert.equal(run('navs.length'),run('new Set(navs.map(n=>n[0])).size'));
+ run('globalThis.log=[];pianoStop=()=>log.push("piano");gsStop=()=>log.push("guitar");cpPlay=n=>log.push(n.join("."));audio=()=>({});gsStrum=v=>log.push(v.positions.join("."))');
+ run("cpRoot=0;cpQuality='';cpInv=1;cpType='close';page='companion';ciHear('piano','b')");assert.equal(run('log.join()'),'piano,48.52.55.62');
+ run("log.length=0;ciSetKey('piano',7);ciLoad('piano',9,'m')");assert.equal(run('log.join()'),'piano,piano');
+ run("cpRoot=0;cpQuality='';cpInv=1;ciOpen('piano')");assert.equal(run('page'),'gchords');assert.equal(run('gsChord(gcRoot,gcQuality).label+"/"+gsSpell(gsChord(gcRoot,gcQuality),gcCurrent().v.bass)'),'C/E');
+ run('log.length=0;ciHear("guitar","a")');assert.match(run('log.join()'),/^guitar,-?\d/);
+ run("ciOpen('guitar')");assert.equal(run('page'),'companion');assert.equal(run('cpCurrentVoicing().voicing.notes[0]%12'),4);
+ run("ciKey=9;ciMinor=true;ciCircle('piano')");assert.equal(run('page'),'theory');assert.equal(run('thMinor[thIndex]+thIsMinor+thTab'),'Atruecircle');
+});
+test('Chord Intelligence lists the usual scale first and says when a scale drops the 5th',()=>{
+ const {run}=ciBoot();
+ for(const [q,name] of [['','Major (Ionian)'],['m7','Dorian'],['7','Mixolydian'],['maj7','Major (Ionian)'],['m7b5','Locrian']])assert.equal(run(`ciScalesFor(cpChord(0,'${q}'))[0].name[0]`),name);
+ assert.match(run("ciAdvanced('piano',cpChord(0,'7'))"),/C Whole tone \(leave out the 5th, G\)/);
+});
