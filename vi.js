@@ -44,6 +44,7 @@ Play chords, change between them and use both hands.|Chơi hợp âm, chuyển h
 Accompaniment|Đệm đàn
 Back a singer: what each hand plays, and when.|Đệm cho người hát: mỗi tay đánh gì và khi nào.
 Accompany on piano|Đệm bằng piano
+Guitar chord positions|Vị trí hợp âm trên guitar
 Open a chord sheet and see how to play each chord.|Mở bảng hợp âm và xem cách chơi từng hợp âm.
 Choose chords, listen to the loop and save it.|Chọn hợp âm, nghe vòng lặp và lưu lại.
 Practise bass lines and fills that lead into the next chord.|Luyện đường bass và câu fill dẫn sang hợp âm kế tiếp.
