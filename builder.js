@@ -284,11 +284,6 @@ function builderBars(){
   const unit=lengths.every(Number.isInteger)?1:.5;return bar.flatMap(([raw,v])=>Array(v/unit).fill(raw));
  })};
 }
-// Solo Builder writes 4/4 with at most four equal chords in a bar; null when this progression does not fit.
-function builderSoloBars(){
- if(builderMeter()!==4||!builder.items.length)return null;
- const {bars}=builderBars();return bars.every(b=>b.length<=4)?bars.map(b=>b.join(' ')):null;
-}
 function builderSaveSong(){
  if(!builder.items.length)return;
  const name=builder.title.trim()||builderKeyLabel()+' progression',meter=builderMeter(),{bars,padded}=builderBars();
@@ -375,7 +370,7 @@ function builderPage(){
  if(builderSel!==null&&!builder.items[builderSel])builderSel=null;
  const key=bhKey(),entries=builder.items.map(builderEntry),meter=builderMeter(),lengths=builder.items.map(builderLength),total=lengths.reduce((a,b)=>a+b,0),seconds=total*60/builder.bpm;
  let at=0;const places=lengths.map(n=>{const place={bar:Math.floor(at/meter)+1,beat:at%meter+1};at+=n;return place;});
- const playing=entries[builderActive],padded=total%meter?meter-total%meter:0,uneven=lengths.some(n=>n!==meter),custom=builder.items.some(x=>!Number.isInteger(x.degree)),solo=builderSoloBars(),none=entries.length?'':'disabled';
+ const playing=entries[builderActive],padded=total%meter?meter-total%meter:0,uneven=lengths.some(n=>n!==meter),custom=builder.items.some(x=>!Number.isInteger(x.degree)),none=entries.length?'':'disabled';
  return `<div class="bld-content">${heading('',bhT('Progressions','Vòng hợp âm'),bhT('Pick a key, tap chords to build a loop, then press play.','Chọn tông, chạm hợp âm để tạo vòng, rồi bấm phát.'))}
  <div class="builder-layout">
  <section class="card bld-key"><div class="bld-fields">${bhField('builderKey',bhT('Key','Tông'),"builderSet('key',this.value)",opts(rootNames.map((n,i)=>[i,n]),builder.key))}${bhField('builderMode',bhT('Mode','Điệu thức'),"builderSet('mode',this.value)",opts(Object.entries(bhModeNames).map(([m,n])=>[m,bhT(...n)]),builder.mode))}</div>
@@ -398,7 +393,7 @@ function builderPage(){
  <div class="builder-inline field"><label for="builderCustom">${bhT('Type a chord','Nhập hợp âm')}</label><div class="builder-input-row"><input type="text" id="builderCustom" maxlength="30" placeholder="${bhT('e.g. Bbmaj7, C13, G/B','vd. Bbmaj7, C13, G/B')}" onkeydown="if(event.key==='Enter'){event.preventDefault();builderAddCustom()}"><button type="button" class="btn secondary" onclick="builderAddCustom()">${bhT('Add chord','Thêm hợp âm')}</button></div></div>`)}</section>
  <section class="card bld-share">
  <div class="builder-save"><div class="field"><label for="builderTitle">${bhT('Progression name','Tên vòng hợp âm')}</label><input maxlength="100" id="builderTitle" data-bk="builderTitle" value="${escapeHTML(builder.title)}" oninput="builderTitle(this.value)" placeholder="${bhT('e.g. My first jazz loop','vd. Vòng jazz đầu tiên')}"></div><button type="button" class="btn secondary" onclick="builderSaveSong()" ${none}>${bhT('Save to Songs','Lưu vào Bài hát')}</button><p class="small">${bhT('Open the saved song to practise the chord shapes on guitar, bass or piano.','Mở bài đã lưu để tập thế bấm trên guitar, bass hoặc piano.')}${padded?' '+bhT('The last bar is short, so the song holds its last chord for '+bhBeats(padded)+' more.','Ô cuối còn thiếu nên bài hát giữ hợp âm cuối thêm '+bhBeats(padded)+'.'):''}</p></div>
- <div class="actions">${bhButton(bhT('Explore key relationships','Khám phá quan hệ tông'),'theoryFromBuilder()','bh-theory','ghost')}${bhButton(bhT('Accompany on piano','Đệm bằng piano'),'paFromBuilder()','bh-piano','ghost',none)}${bhButton(bhT('Play along on bass','Chơi cùng bằng bass'),'bsFromBuilder()','bh-bass','ghost',none)}${bhButton(bhT('Build bass fills','Tạo bass fill'),'bfFromBuilder()','bh-fill','ghost',entries.length<2?'disabled':'')}<button class="btn ghost" type="button" onclick="gsSoloFromBuilder()" ${solo?'':'disabled'}>${bhT('Build a guitar solo','Tạo câu solo guitar')}</button></div>
- ${meter===4?solo||!entries.length?'':'<p class="small">'+bhT(...sbBuilderSplit)+'</p>':'<p class="small">'+bhT(...sbBuilderMeter)+'</p>'}${uneven&&entries.length>1?'<p class="small">'+bhT('Bass fills use one bar per chord, so chord lengths are not carried over to them.','Bass fill dùng mỗi hợp âm một ô nhịp nên không giữ độ dài hợp âm.')+'</p>':''}</section>
+ <div class="actions">${bhButton(bhT('Explore key relationships','Khám phá quan hệ tông'),'theoryFromBuilder()','bh-theory','ghost')}${bhButton(bhT('Accompany on piano','Đệm bằng piano'),'paFromBuilder()','bh-piano','ghost',none)}${bhButton(bhT('Play along on bass','Chơi cùng bằng bass'),'bsFromBuilder()','bh-bass','ghost',none)}${bhButton(bhT('Build bass fills','Tạo bass fill'),'bfFromBuilder()','bh-fill','ghost',entries.length<2?'disabled':'')}</div>
+ ${uneven&&entries.length>1?'<p class="small">'+bhT('Bass fills use one bar per chord, so chord lengths are not carried over to them.','Bass fill dùng mỗi hợp âm một ô nhịp nên không giữ độ dài hợp âm.')+'</p>':''}</section>
  </div></div>`;
 }

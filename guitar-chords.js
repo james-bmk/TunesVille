@@ -12,13 +12,13 @@ const gsChord=(pc,q)=>cpChord(pc,q);
 const gsSpell=(c,pc)=>songSpell(c,pc);
 // Re-render keeping scroll positions and keyboard focus.
 function gsRender(){
- if(page!=='gchords'&&page!=='caged'&&page!=='solo')return;
+ if(page!=='gchords'&&page!=='caged')return;
  const y=window.scrollY,focus=document.activeElement?.dataset?.gsKey||document.activeElement?.id,lefts=[...document.querySelectorAll('.gs-scroll')].map(e=>e.scrollLeft);
  render();window.scrollTo(0,y);
  document.querySelectorAll('.gs-scroll').forEach((e,i)=>{e.scrollLeft=lefts[i]||0});
  if(focus)(document.querySelector('[data-gs-key="'+focus+'"]')||document.getElementById(focus))?.focus?.({preventScroll:true});
 }
-// One button-grid fretboard for CAGED, the solo builder and the chord finder. High strings are on top.
+// One button-grid fretboard for CAGED and the chord finder. High strings are on top.
 // cell(s,f) returns {label, sub, cls, aria, pressed} or null.
 function gsNeck(from,to,cell,click,name){
  const cols=Array.from({length:to-from+1},(_,i)=>from+i);
@@ -199,7 +199,7 @@ function gcSet(key,value){
  if(key==='index')gcIndex=flNumber(value,0,20,0,true);
  gsRender();
 }
-function gsStop(){stopSequence();gsSoloStopped();}
+function gsStop(){stopSequence();}
 function gsStrum(v,arpeggio=false,delay=0){
  const notes=v.positions.map((f,s)=>f<0?null:gsOpen[s]+f).filter(m=>m!==null);
  notes.forEach((m,i)=>seqTimers.push(setTimeout(()=>playNote(m,arpeggio?1.1:1.6,'guitar',.12),delay+i*(arpeggio?260:28))));
@@ -243,7 +243,7 @@ function gcChangesView(){
  return `<section class="card gs-card"><h2>${gsT('Smooth chord changes','Chuyển hợp âm mượt')}</h2><p>${gsT('Shapes are chosen so your hand moves as little as possible.','Các thế bấm được chọn để bàn tay di chuyển ít nhất.')}</p>
  <div class="gs-chips" role="group" aria-label="${gsT('Your chords','Hợp âm của bạn')}">${chords.map((c,i)=>gsBtn(escapeHTML(c.label),'gcSelectStep('+i+')',i===gcStep,'data-gs-key="step'+i+'"')).join('')}</div>
  ${path.length?`<div class="gs-pair"><figure><figcaption>${gsT('Now','Hiện tại')}: <b>${escapeHTML(chords[gcStep].label)}</b></figcaption>${gsDiagram(chords[gcStep],path[gcStep])}</figure><figure><figcaption>${gsT('Next','Tiếp theo')}: <b>${escapeHTML(chords[next].label)}</b></figcaption>${gsDiagram(chords[next],path[next])}</figure></div><p>${escapeHTML(gsChangeAdvice(chords[gcStep],path[gcStep],path[next]))}</p>`:''}
- <div class="actions"><button type="button" class="btn" onclick="gcPlayChanges()">${gsT('Hear the changes','Nghe chuyển hợp âm')}</button><button type="button" class="btn ghost" onclick="gsStop()">${gsT('Stop','Dừng')}</button><button type="button" class="btn secondary" onclick="gsSoloFromCompanion()">${gsT('Solo over these chords','Solo trên các hợp âm này')}</button></div>
+ <div class="actions"><button type="button" class="btn" onclick="gcPlayChanges()">${gsT('Hear the changes','Nghe chuyển hợp âm')}</button><button type="button" class="btn ghost" onclick="gsStop()">${gsT('Stop','Dừng')}</button></div>
  ${fold('gc-edit',gsT('Change the chords','Đổi hợp âm'),`<p class="small">${gsT('Pick a root and type, then add it.','Chọn nốt gốc và loại rồi thêm vào.')}</p><div class="gs-pick">${gsSelect('gcRoot',gsT('Root','Nốt gốc'),gsRootItems(),gcRoot,"gcSet('root',this.value)")}${gsSelect('gcQ',gsT('Chord type','Loại hợp âm'),[...gsCommon,...gsMore].map(q=>[q,gsQLabel(q)]),gcQuality,"gcSet('quality',this.value)")}</div><div class="actions"><button type="button" class="btn secondary" onclick="gcAdd()" ${gcSeq.length>=8?'disabled':''}>${gsT('Add chord','Thêm hợp âm')}</button><button type="button" class="btn ghost" onclick="gcRemove()" ${gcSeq.length<2?'disabled':''}>${gsT('Remove selected','Bỏ hợp âm đang chọn')}</button></div>`)}
  </section>`;
 }

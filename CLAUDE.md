@@ -14,7 +14,6 @@ Shared modules take their instrument from the active workspace. Root files are t
 | Piano | `piano.js` |
 | Guitar Studio: chord voicings, changes, chord finder (bilingual in file, shared `gs*` helpers) | `guitar-chords.js`, `guitar.css` |
 | Guitar Studio: CAGED explorer | `caged.js` |
-| Guitar Studio: solo builder | `solo.js` |
 | Piano Companion: voicings, voice leading, two hands, chord finder (bilingual in file) | `companion.js`, `companion.css` |
 | Piano Accompaniment: two-hand patterns, beat grid, playback (bilingual in file; reuses Companion voicings and Bass Song timing) | `accompaniment.js`, `accompaniment.css` |
 | Songs: songbook, chord charts, import, transpose | `songs.js`, `discovery.js`, `spotify-local.js`, `chord-csv-worker.js` |
@@ -77,7 +76,7 @@ authorization. Use original or public-domain examples. Users' own imports stay o
 - Never commit API keys, tokens, credentials or user songbooks. Frontend code cannot keep secrets.
 - Preserve stored data: `localStorage` keys `fretlab-data-v1`, `fretlab-songbook-v1`,
   `fretlab-songbook-recovery-*`, `fretlab-builder-v1`, `fretlab-bass-fill-v1`, `fretlab-bass-genre-v1`, `fretlab-bass-guide-slow-v1`, `fretlab-bass-editor-v1`, `fretlab-bass-editor-fill-*`, `fretlab-bass-editor-draft-*`, `fretlab-bass-editor-migrated-v1`, `fretlab-bass-editor-recovery-*`, `fretlab-bass-editor-hidden-*`, `fretlab-lang-v1`,
-  `fretlab-companion-v1`, `fretlab-solo-v1-*` (one immutable key per saved solo version), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-bass-song-prefs-v1`, `fretlab-bass-song-v1-*` (beats per chord and tempo for one source, shared by Bass Song Companion and Piano Accompaniment; typed accompaniment chords use `accompany-manual`), `fretlab-accompany-v1`, `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
+  `fretlab-companion-v1`, `fretlab-solo-v1-*` (saved solos from the retired Solo Builder: nothing reads or writes them; never delete or reuse them), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-bass-song-prefs-v1`, `fretlab-bass-song-v1-*` (beats per chord and tempo for one source, shared by Bass Song Companion and Piano Accompaniment; typed accompaniment chords use `accompany-manual`), `fretlab-accompany-v1`, `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
   and IndexedDB `fretlab-chordonomicon-v1`.
   In `fretlab-builder-v1`, `beats` is the usual chord length; `meter` (beats per bar) and each item's `beats` or
   `bass` (semitones above the root, scale chords only) are optional. Never rename, clear or change their shape without a
