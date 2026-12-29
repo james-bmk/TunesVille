@@ -708,3 +708,56 @@ test('Custom editor discarded draft version stays hidden and is not adopted by a
  // The tab that owns it still restores it on reload.
  a.run('bfePageHide()');const again=boot({},shared,session);again.run('bfeInit()');assert.equal(again.run('bfeState.draft.slots[0].f'),8);
 });
+// --- TunesVille: three instrument workspaces and progressive disclosure ---
+test('three instrument workspaces preset the instrument in every shared module',()=>{
+ const {run,app}=boot();
+ for(const [hub,w] of [['pianohub','piano'],['guitarhub','guitar'],['basshub','bass']]){
+  run(`go('${hub}')`);
+  assert.equal(run('workspace'),w);assert.equal(run('songInstrumentMode()'),w);assert.equal(run('builder.instrument'),w);assert.equal(run('tgInstrument'),w);
+  if(w!=='piano'){assert.equal(run('inst'),w);assert.equal(run('data.instrument'),w);}
+  const bar=app.innerHTML.slice(app.innerHTML.indexOf('class="mobilebar"'));
+  assert.deepEqual([...bar.matchAll(/data-workspace="(\w+)"/g)].map(m=>m[1]),['bass','piano','guitar']);
+ }
+ assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','songs','builder','theory','ear'],guitar:['fretboard','songs','builder','theory','ear']}));
+});
+test('previous routes and cross-module links keep working and follow the instrument; the logo returns Home',()=>{
+ const {run,app}=boot();
+ for(const p of ['today','fretboard','piano','companion','songs','builder','bassfill','theory','ear']){run(`go('${p}')`);assert.equal(run('page'),p);}
+ assert.match(app.innerHTML,/class="brand" onclick="go\('today'\)"/);
+ run("go('guitarhub');theoryFromScale(2,'Dorian');thInstrument('piano')");assert.equal(run('page+workspace'),'pianopiano');
+ run("thInstrument('bass')");assert.equal(run('page+workspace+inst'),'fretboardbassbass');
+ run("go('pianohub');builderSaveSong()");assert.equal(run('page+songInstrumentMode()'),'songspiano');
+ run("go('pianohub');go('ear')");assert.doesNotMatch(run('earPage()'),/value="strings"/);assert.equal(run('earMode'),'interval');
+});
+test('advanced settings start collapsed and stay open across re-renders',()=>{
+ const {run}=boot();
+ const panels=()=>run("page='fretboard',fretPage()")+run("page='piano',pianoPage()")+run('cpVoicingView()')+run('builderPage()')+run('earPage()')+run('songsPage()');
+ const before=panels();
+ for(const id of ['fret-more','piano-more','cp-voicing','cp-quality','builder-custom','ear-more','song-import']){
+  assert.match(before,new RegExp('data-fold="'+id+'"><summary>'),id+' should start closed');
+  run(`foldState['${id}']=true`);assert.match(panels(),new RegExp('data-fold="'+id+'" open>'),id);
+ }
+});
+test('beginner entry points are named clearly in both languages',()=>{
+ const {run}=boot();
+ for(const [lang,tabs,bass] of [['en',['Play Chords','Smooth Chord Changes','Play with Two Hands','Identify a Chord'],['Learn Bass Fills','Create Your Own Fill','Practice Chord Changes']],['vi',['Chơi hợp âm','Chuyển hợp âm mượt','Chơi bằng hai tay','Nhận diện hợp âm'],['Học câu fill','Tự tạo câu fill','Luyện đổi hợp âm']]]){
+  run('uiLang='+JSON.stringify(lang));for(const name of tabs)assert.ok(run('cpPage()').includes(name),name);for(const name of bass)assert.ok(run('bfPage()').includes(name),name);
+ }
+ for(const text of ['Understand what you play.','Or start with a goal','Play and learn','Songs and listening','Keyboard','Progressions','Import and backup','More settings'])assert.notEqual(run(`uiLang='vi',viTranslate(${JSON.stringify(text)})`),text,text);
+});
+test('switching instruments keeps saved songs and progress under the same storage keys',()=>{
+ const songs=JSON.stringify([{id:'my-1',title:'Old Song',artist:'',key:'C',bpm:80,beats:4,chart:'| C | G |'}]);
+ const {run,storage}=boot({'fretlab-songbook-v1':songs,'fretlab-data-v1':JSON.stringify({instrument:'bass',ear:{correct:3,total:5}})});
+ run("go('pianohub');go('songs');go('guitarhub');go('basshub');go('today')");
+ assert.equal(storage.get('fretlab-songbook-v1'),songs);assert.equal(run('data.ear.correct'),3);assert.equal(run('userSongs[0].title'),'Old Song');
+ assert.ok([...storage.keys()].every(k=>k.startsWith('fretlab-')),[...storage.keys()].join());
+});
+test('changing instrument or page stops playback',()=>{
+ const {run}=boot();
+ run("var stops=0;var timers=new Set();var n=0;setTimeout=fn=>{timers.add(++n);return n};clearTimeout=id=>timers.delete(id);playNote=()=>{};highlight=()=>{};audio=()=>({})");
+ run("go('basshub');go('fretboard');playSeq([[0,1],[0,2]],60)");assert.equal(run('seqPlaying'),true);
+ run("go('guitarhub')");assert.equal(run('seqPlaying'),false);assert.equal(run('seqTimers.length'),0);
+ run("go('builder');builderSound=()=>{};builderPlay()");assert.equal(run('builderPlaying'),true);
+ run("go('pianohub')");assert.equal(run('builderPlaying'),false);assert.equal(run('builderTimer'),null);
+ run("go('ear');pianoSound=()=>{};playEar();pianoVoices.add({stop(){stops++}});go('basshub')");assert.equal(run('stops'),1);assert.equal(run('seqTimers.length'),0);
+});
