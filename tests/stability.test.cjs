@@ -718,7 +718,7 @@ test('three instrument workspaces preset the instrument in every shared module',
   const bar=app.innerHTML.slice(app.innerHTML.indexOf('class="mobilebar"'));
   assert.deepEqual([...bar.matchAll(/data-workspace="(\w+)"/g)].map(m=>m[1]),['bass','piano','guitar']);
  }
- assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','songs','builder','theory','ear'],guitar:['fretboard','songs','builder','theory','ear']}));
+ assert.equal(run('JSON.stringify(Object.fromEntries(Object.entries(workspaces).map(([k,v])=>[k,v.tools])))'),JSON.stringify({bass:['fretboard','bassfill','songs','builder','theory','ear'],piano:['piano','companion','songs','builder','theory','ear'],guitar:['fretboard','gchords','caged','solo','songs','builder','theory','ear']}));
 });
 test('previous routes and cross-module links keep working and follow the instrument; the logo returns Home',()=>{
  const {run,app}=boot();
@@ -830,4 +830,196 @@ test('the instrument preference stays backward compatible with older saved data'
 test('small-screen styles never remove actions: Use in editor, octave buttons and Find root stay reachable',()=>{
  const css=fs.readFileSync(path.join(root,'tunesville.css'),'utf8');
  for(const selector of ['.bfg-quick .btn','.piano-board-head','.shape-panel .fret-board-top'])assert.ok(!css.includes(selector+'{display:none}'),selector);
+});
+
+// ---------- Guitar Studio ----------
+test('Guitar chord shapes hold the right notes, a slash bass and a possible fingering for all 12 roots',()=>{
+ const {run}=boot();
+ const n=run(`(()=>{let count=0;for(let pc=0;pc<12;pc++)for(const q of Object.keys(cpQualities)){const c=gsChord(pc,q),list=gsVoicings(c);if(!list.length)throw Error('no shape '+c.label);
+  for(const v of list){const fail=w=>{throw Error(c.label+' '+v.positions+' '+w)};
+   const midis=v.positions.map((f,s)=>f<0?null:[40,45,50,55,59,64][s]+f).filter(m=>m!==null),pcs=midis.map(m=>m%12);
+   if(pcs.some(p=>!c.pcs.includes(p)))fail('foreign note');if([...gsRequired(c)].some(p=>!pcs.includes(p)))fail('missing tone');
+   if(Math.min(...midis)%12!==v.bass)fail('bass label');if(v.inversion>=0&&c.pcs[v.inversion]!==v.bass)fail('inversion label');
+   const fretted=v.positions.map((f,s)=>({f,finger:v.fingers[s],s})).filter(p=>p.f>0);
+   if(fretted.some(p=>p.finger<1||p.finger>4)||v.positions.some((f,s)=>f<=0&&v.fingers[s]))fail('finger range');
+   if(fretted.length&&Math.max(...fretted.map(p=>p.f))-Math.min(...fretted.map(p=>p.f))>4)fail('span');
+   for(const a of fretted)for(const b of fretted){if(a.f<b.f&&a.finger>b.finger)fail('crossed fingers');if(a!==b&&a.finger===b.finger&&!(v.barre&&a.finger===1&&a.f===v.barre.fret&&b.f===v.barre.fret))fail('one finger on two notes');}
+   if(v.barre&&v.positions.slice(v.barre.from,v.barre.to+1).includes(0))fail('open string under barre');
+   count++;}
+ }return count})()`);
+ assert.ok(n>2000,n+' shapes');
+});
+test('Guitar chord companion shows the familiar open and barre shapes and keeps slash bass notes',()=>{
+ const {run}=boot();
+ const shapes=(pc,q,level)=>run(`gsPickVoicings(gsChord(${pc},'${q}'),'${level}','root').list.map(v=>v.positions.join(','))`);
+ for(const [pc,q,pos] of [[0,'','-1,3,2,0,1,0'],[9,'','-1,0,2,2,2,0'],[7,'','3,2,0,0,0,3'],[4,'','0,2,2,1,0,0'],[2,'','-1,-1,0,2,3,2'],[9,'m','-1,0,2,2,1,0'],[4,'m','0,2,2,0,0,0'],[2,'m','-1,-1,0,2,3,1']])assert.equal(shapes(pc,q,'beginner')[0],pos,pc+q);
+ assert.ok(shapes(5,'','intermediate').includes('1,3,3,2,1,1'),'F barre');
+ assert.equal(run(`gsShapeInfo(gsChord(5,''),[1,3,3,2,1,1]).barre.fret`),1);
+ assert.equal(run(`(()=>{for(const root of songNames)for(const bass of songNames)for(const q of ['','m','7']){const c=parseSongChord(root+q+'/'+bass);for(const v of gsVoicings(c))if(v.bass!==c.bass)return c.label;if(!gsVoicings(c).length&&c.pcs.includes(c.bass))return 'none '+c.label}return ''})()`),'');
+});
+test('CAGED forms are the right chords in all 12 keys, in CAGED order with shared notes',()=>{
+ const {run}=boot();
+ run(`for(let root=0;root<12;root++)for(const quality of ['major','minor']){
+  const shapes=cagedShapes(root,quality),want=(quality==='major'?[0,4,7]:[0,3,7]).map(i=>(root+i)%12).sort().join();
+  const order=shapes.map(s=>s.name).join(''),fail=w=>{throw Error(root+quality+' '+order+' '+w)};
+  if(!'CAGEDCAGED'.includes(order))fail('order');
+  for(const [i,s] of shapes.entries()){const pcs=s.positions.map((f,n)=>f<0?null:(gsOpen[n]+f)%12).filter(p=>p!==null);
+   if([...new Set(pcs)].sort().join()!==want)fail(s.name+' notes '+pcs);if(pcs[0]!==root)fail(s.name+' lowest note is not the root');if(s.min<0||s.max>15)fail(s.name+' frets');
+   if(!cagedShared(s,cagedNext(shapes,i)).length)fail(s.name+' shares nothing with the next form');}
+ }`);
+ assert.equal(run("cagedShapes(0).map(s=>s.positions.join(' ')).join('|')"),'-1 3 2 0 1 0|-1 3 5 5 5 3|8 7 5 5 5 8|8 10 10 9 8 8|-1 -1 10 12 13 12');
+ assert.equal(run("[cagedName(7,11),cagedName(5,5),cagedName(2,4),cagedName(9,3)].join()"),'F♯,B♭,F♯,C');
+});
+test('Solo phrases keep every bar in time, stay playable and target real chord tones in all keys and styles',()=>{
+ const {run}=boot();
+ const n=run(`(()=>{let count=0;for(let key=0;key<12;key++)for(const mode of ['major','minor'])for(const genre of Object.keys(sbGenres))for(const level of gsLevels){
+  const chords=sbPreset(key,mode,genre),position=sbAutoPosition(key),bars=sbGenerate({key,mode,genre,level,chords,position,seed:key+3});
+  const fail=w=>{throw Error([key,mode,genre,level,w].join(' '))};
+  if(bars.length!==chords.length)fail('bars');
+  bars.forEach((events,b)=>{const c=parseSongChord(chords[b]),pool=sbPool(c,key,mode,genre),allowed=[...pool.tones,...pool.scale,...pool.blue,(sbTarget(parseSongChord(chords[(b+1)%chords.length]),b+1)+11)%12];
+   if(events.reduce((n,e)=>n+e.d,0)!==48)fail('time');
+   const notes=events.filter(e=>!e.rest);if(!notes.length)fail('silent bar');
+   if((gsOpen[notes[0].s]+notes[0].f)%12!==sbTarget(c,b))fail('target');
+   for(const e of notes){if(e.f<position||e.f>position+4)fail('outside position');if(!allowed.includes((gsOpen[e.s]+e.f)%12))fail('note '+chords[b]+' '+(gsOpen[e.s]+e.f)%12);count++;}
+  });
+  if(!sbSanitize({key,mode,genre,level,chords,position:null,bpm:90,seed:1,bars}))fail('does not round-trip');
+ }return count})()`);
+ assert.ok(n>8000,n+' notes');
+});
+test('Solo genres differ in rhythm and notes; slash chords add harmony without forcing a bass line',()=>{
+ const {run}=boot();
+ for(const level of ['beginner','intermediate','advanced']){
+  const made=run(`Object.keys(sbGenres).map(genre=>{const bars=sbGenerate({key:9,mode:'minor',genre,level:'${level}',chords:['Am','Dm','Am','E7'],position:5,seed:4});return [bars.map(b=>b.map(e=>(e.rest?-e.d:e.d)).join('.')).join('/'),bars.map(b=>b.filter(e=>!e.rest).map(e=>gsOpen[e.s]+e.f).join('.')).join('/')]})`);
+  assert.equal(new Set(made.map(m=>m[0])).size,6,level+' rhythms');assert.ok(new Set(made.map(m=>m[1])).size>=5,level+' notes');
+ }
+ assert.equal(run("JSON.stringify(sbPool(parseSongChord('G/F'),0,'major','pop').tones.sort((a,b)=>a-b))"),'[2,5,7,11]');
+ // A chromatic chord tone removes the scale note beside it: E7 in A minor takes G♯, so G is dropped.
+ assert.equal(run("sbPool(parseSongChord('E7'),9,'minor','pop').scale.includes(7)"),false);
+ const firsts=run("sbGenerate({key:0,mode:'major',genre:'pop',level:'beginner',chords:['C/G','F/C','G/B','C/E'],position:8,seed:2}).map(b=>(gsOpen[b.find(e=>!e.rest).s]+b.find(e=>!e.rest).f)%12)");
+ assert.deepEqual([...firsts],[4,9,2,4]);
+});
+test('Solo editing keeps bars complete, undo restores, and playback follows the written timing and stops',()=>{
+ const {run}=boot();run("page='solo';gsRender=()=>{}");
+ const sum="sbBars[0].reduce((n,e)=>n+e.d,0)";
+ run('sbEnsure()');const before=run('JSON.stringify(sbBars)');
+ run("sbSel=0;sbEdit('split');sbEdit('rest');sbEdit('join');sbSetTap('set');sbTap(5,7);sbEdit('technique','v')");
+ assert.equal(run(sum),48);assert.equal(run('sbBars[0][0].f+" "+sbBars[0][0].t'),'7 v');
+ run('while(sbHistory.length)sbUndo()');assert.equal(run('JSON.stringify(sbBars)'),before);
+ assert.equal(run("JSON.stringify(sbTimeline([[{d:8,s:3,f:5},{d:4,rest:true},{d:36,s:3,f:7}]],60).events.map(x=>[Math.round(x.at),Math.round(x.length)]))"),'[[0,667],[667,333],[1000,3000]]');
+ assert.equal(run('sbTimeline(sbBars,120).total'),run('sbBars.length*2000'));
+ const played=run(`(()=>{const heard=[],timers=[];playNote=(m,d,i,v)=>heard.push(v);audio=()=>({});sbClickSound=()=>heard.push('click');setTimeout=(fn,at)=>{timers.push({fn,at});return timers.length};clearTimeout=()=>{};
+  sbClick=true;sbChords=false;sbLoop=false;sbPlay();const queued=seqTimers.length;timers.sort((a,b)=>a.at-b.at).forEach(t=>t.fn());
+  return {queued,clicks:heard.filter(h=>h==='click').length,notes:heard.filter(h=>h!=='click').length,expected:sbBars.flat().filter(e=>!e.rest).length,playing:sbPlaying}})()`);
+ assert.ok(played.queued>0);assert.equal(played.clicks,4+16);assert.equal(played.notes,played.expected);assert.equal(played.playing,false);
+ run('sbPlay()');run('go("songs")');assert.equal(run('seqTimers.length'),0);assert.equal(run('sbPlaying'),false);
+});
+test('Solo saves are validated, escaped and never overwrite another tab or a damaged record',()=>{
+ const shared=new Map([['fretlab-solo-v1-bad','{oops'],['fretlab-solo-v1-hostile',JSON.stringify({v:1,solo:{key:'<img>'}})]]);
+ const a=boot({},shared),keys=()=>[...shared.keys()].filter(k=>k.startsWith('fretlab-solo-v1-')&&!/bad|hostile/.test(k));
+ a.run("page='solo';gsRender=()=>{};sbEnsure();sbSet('title','<img src=x onerror=alert(1)>')");
+ assert.equal(a.run('sbSaved().length'),0);assert.equal(a.run('sbSave()'),true);assert.equal(keys().length,1);
+ assert.doesNotMatch(a.run('soloPage()'),/<img/);
+ const b=boot({},shared);b.run("page='solo';gsRender=()=>{};sbShownSaved=sbSaved();sbLoad(0)");
+ a.run("sbSet('title','From tab A');sbSave()");b.run("sbSet('title','From tab B');sbSave()");
+ assert.deepEqual([...a.run('sbSaved().map(x=>x.solo.title)')].sort(),['From tab A','From tab B']);assert.equal(keys().length,2);
+ assert.equal(shared.get('fretlab-solo-v1-bad'),'{oops');assert.ok(shared.has('fretlab-solo-v1-hostile'));
+ // Loading a list entry that another tab has since replaced changes nothing.
+ a.run('sbShownSaved=sbSaved()');for(const k of keys())shared.delete(k);
+ const title=a.run('sb.title');a.run('sbLoad(0)');assert.equal(a.run('sb.title'),title);
+ for(const patch of ["{bpm:1e9}","{chords:['Zz']}","{bars:[[{d:48,s:9,f:0}]]}","{mode:'__proto__'}","{genre:'constructor'}","{bars:[]}"])assert.equal(a.run(`sbSanitize({...sb,bars:sbBars,...${patch}})`),null,patch);
+ assert.ok(!keys().length);
+});
+test('Guitar tools render in both languages and link with Songs, Progressions and CAGED',()=>{
+ const {run,app,storage}=boot();
+ run("go('gchords')");assert.equal(run('workspace'),'guitar');
+ for(const lang of ['en','vi'])for(const p of ['gchords','caged','solo']){run(`uiLang='${lang}';page='${p}';render()`);assert.match(app.innerHTML,/class="gs-content"/);assert.doesNotMatch(app.innerHTML,/undefined|NaN/,p+' '+lang);}
+ run("uiLang='en';cgRoot=7;cgQuality='major';cgForm=0;page='caged';gsSoloFromCaged()");
+ assert.equal(run('page+" "+sb.key+" "+sb.chords.join()'),'solo 7 G,G,G,G');
+ run("builder.items=[{chord:'Dm7'},{chord:'G/B'}];page='builder';gsSoloFromBuilder()");assert.equal(run('sb.chords.join()'),'Dm7,G/B');
+ run("songSelectedId='alt';songTranspose=2;songBpm=72;page='songs';gsSoloFromSong()");assert.equal(run('page+" "+sb.key+" "+sb.mode+" "+sb.chords[0]'),'solo 6 minor F♯m');
+ run('sbOpenCaged()');assert.equal(run('page+" "+cgRoot+" "+cgQuality'),'caged 6 minor');
+ run("page='gchords';gcPicked=[-1,3,2,0,1,0]");assert.equal(run('gcFinderMatches()[0].name'),'C');
+ assert.equal(storage.has('fretlab-builder-v1'),false);assert.equal([...storage.keys()].some(k=>k.startsWith('fretlab-solo')),false,'nothing is stored without Save');
+});
+test('Solo Save after Undo or after importing chords never replaces the wrong saved solo',()=>{
+ const {run}=boot();run("page='solo';gsRender=()=>{};go=p=>{page=p};sbEnsure();sbSet('title','First');sbSave()");
+ run("sbSet('title','Second');sbSave(true);sbShownSaved=sbSaved();sbLoad(sbShownSaved.findIndex(x=>x.solo.title==='First'));sbUndo();sbSave()");
+ assert.ok(run("sbSaved().some(x=>x.solo.title==='First')"),'First survives undo then save');
+ run("builder.items=[{chord:'Dm7'}];gsSoloFromBuilder();sbSave()");assert.ok(run("sbSaved().some(x=>x.solo.title==='First')&&sbSaved().some(x=>x.solo.title==='Second')&&sbSaved().some(x=>x.solo.chords.join()==='Dm7')"));
+});
+
+// ---------- PR 13 review findings ----------
+const soloBoot=()=>{const x=boot();x.run("page='solo';gsRender=()=>{};go=p=>{page=p};sbEnsure()");return x};
+const addSong=(run,song)=>run(`userSongs.push(${JSON.stringify({id:'t1',title:'Timing test',key:'C',bpm:132,beats:4,...song})})`);
+test('Review 1: changing style or mode keeps imported chords; the genre preset is an explicit action',()=>{
+ const {run}=soloBoot();
+ run("sbSet('key',0);builder.items=[{chord:'Dm7'},{chord:'G7'},{chord:'Cmaj7'}];gsSoloFromBuilder()");
+ run("sbSet('genre','rock')");assert.equal(run('sb.chords.join()'),'Dm7,G7,Cmaj7');
+ run("sbSet('mode','minor');sbSet('genre','jazz')");assert.equal(run('sb.chords.join()'),'Dm7,G7,Cmaj7');
+ assert.match(run('soloPage()'),/sbLoadPreset\(\)[^>]*>Load genre preset/);
+ run('sbLoadPreset()');assert.equal(run('sb.chords.join()'),run("sbPreset(sb.key,'minor','jazz').map(c=>parseSongChord(c).label).join()"));
+ run('sbUndo()');assert.equal(run('sb.chords.join()'),'Dm7,G7,Cmaj7');
+});
+test('Review 2: song import keeps bar structure and chord durations, and explains unsupported meters',()=>{
+ const {run}=soloBoot();
+ addSong(run,{chart:'# A\n| Dm7 G7 | Cmaj7 | C Am F |\n[F]words [G]more'});
+ run("sbSongId='t1';sbFromSong()");
+ assert.equal(run('JSON.stringify(sb.chords)'),'["Dm7 G7","Cmaj7","C Am F","F","G"]');
+ for(const genre of ['rock','blues','pop','indie','jazz','funk'])for(const level of ['beginner','intermediate','advanced']){
+  run(`sbSet('genre','${genre}');sbSet('level','${level}')`);
+  assert.equal(run(`sbBars.every((events,b)=>{const n=sb.chords[b].split(' ').length;return events.reduce((t,e)=>t+e.d,0)===48&&events.every(e=>e.d>=3)&&Array.from({length:n},(_,k)=>events.findIndex((e,i)=>!e.rest&&(n===1||sbStart(events,i)===k*48/n))).every((i,k)=>i>=0&&(gsOpen[events[i].s]+events[i].f)%12===sbTarget(sbChordAt(sb.chords[b],k*48/n),sbBars.slice(0,b).reduce((t,_,x)=>t+sb.chords[x].split(' ').length,0)+k))})`),true,genre+' '+level);
+ }
+ assert.ok(run('!!sbSanitize({...sb,bars:sbBars})'),'multi-chord bars can be saved');
+ run("sbSelBar=0;sbSel=0");const half=run('sbBars[0].findIndex((e,i)=>sbStart(sbBars[0],i)===24)');
+ assert.equal(run(`sbCanJoin(sbBars[0],${half}-1)`),false,'no joining across a chord change');
+ run("sbSet('key',2)");assert.equal(run('sb.chords[0]'),'Em7 A7');
+ // 6/8 and 3/4 songs and progressions are refused with a reason, leaving the current solo alone.
+ const before=run('JSON.stringify([sb,sbBars])');
+ for(const id of ['house','grace']){run(`sbSongId='${id}';sbFromSong()`);assert.equal(run('JSON.stringify([sb,sbBars])'),before,id);assert.match(run('soloPage()'),/does not use 4 beats per bar/);
+  run(`songSelectedId='${id}';songTranspose=0;page='songs';gsSoloFromSong()`);assert.equal(run('page'),'songs');assert.match(run('songDetailPage()'),/gsSoloFromSong\(\)" disabled[\s\S]*does not use 4 beats/);run("page='solo'");}
+ run("builder.items=[{chord:'C'}];builder.beats=3;gsSoloFromBuilder()");assert.equal(run('JSON.stringify([sb,sbBars])'),before);
+ assert.match(run('builderPage()'),/gsSoloFromBuilder\(\)" disabled/);
+ assert.equal(run("sbSongBars({beats:4,chart:'| C D E F G |'}).bars.length"),0);
+});
+test('Review 3: both song entry points use the song tempo',()=>{
+ const {run}=soloBoot();
+ addSong(run,{chart:'| C | G |'});
+ run("sbSongId='t1';sbFromSong()");assert.equal(run('sb.bpm'),132);
+ run("sbSet('bpm',70);songSelectedId='t1';songBpm=55;songTranspose=0;page='songs';gsSoloFromSong()");assert.equal(run('sb.bpm'),132);
+ addSong(run,{id:'t2',bpm:230,chart:'| C |'});run("sbSongId='t2';sbFromSong()");assert.equal(run('sb.bpm'),230);
+});
+test('Review 4: Stop and navigation silence notes that are already ringing',()=>{
+ const {run}=boot();
+ run(`globalThis.stopped=[];const param={value:0,setValueAtTime(){},exponentialRampToValueAtTime(){},cancelScheduledValues(){},setTargetAtTime(){}};
+  const node=()=>({gain:param,frequency:param,Q:param,connect(x){return x},disconnect(){},start(){},stop(t){globalThis.stopped.push(t)}});
+  window.AudioContext=function(){return {currentTime:1,state:'running',destination:{},createGain:node,createOscillator:node,createBiquadFilter:node}};setTimeout=()=>1;`);
+ for(const stop of ['gsStop()',"go('songs')"]){
+  run("page='gchords';gcString(1)");assert.equal(run('noteVoices.size'),1);run('stopped.length=0;'+stop);
+  assert.deepEqual([...run('stopped')],[1.06,1.06,1.06,1.06],stop);assert.equal(run('noteVoices.size'),0);
+ }
+});
+test('Review 5: Undo of a note edit keeps the current solo name and saved entry',()=>{
+ const {run}=soloBoot();
+ run("sbSet('title','Old');sbEdit('rest');sbSet('title','New name');sbSave();sbUndo()");
+ assert.equal(run('sb.title'),'New name');run('sbSave()');assert.equal(run('sbSaved().length'),1);
+ // Undoing Open still brings back the solo that was there, name included.
+ run("sbSet('title','Second');sbSave(true);sbShownSaved=sbSaved();sbLoad(sbShownSaved.findIndex(x=>x.solo.title==='New name'));sbUndo()");
+ assert.equal(run('sb.title'),'Second');
+});
+test('Review 6: techniques are labelled as written notation that playback does not perform',()=>{
+ const {run}=soloBoot();
+ let html=run('soloPage()');assert.match(html,/Technique \(notation only\)/);assert.match(html,/written notation only: playback does not perform them/);
+ run("uiLang='vi'");html=run('soloPage()');assert.match(html,/chỉ ghi ký hiệu/);assert.match(html,/âm thanh phát lại không diễn tả/);
+});
+test('Review 7: tapping the neck lets the chosen note ring, stopping playback only when editing',()=>{
+ const {run}=soloBoot();
+ run(`globalThis.log=[];playNote=m=>{noteVoices.add({stop:()=>log.push('stop '+m)});log.push('play '+m)}`);
+ const queued=()=>run('seqTimers.length');
+ // Listen: the tapped note plays over the running solo, which carries on.
+ run("sbSetTap('listen');sbPlaying=true;seqTimers.push(1);log.length=0");const before=run('JSON.stringify(sbBars)');
+ run('sbTap(5,7)');assert.equal(run('log.join()'),'play 71');assert.equal(run('sbPlaying'),true);assert.equal(queued(),1);assert.equal(run('JSON.stringify(sbBars)'),before);
+ // Set: playback stops first, then the chosen note plays and is not cut off.
+ run("sbSetTap('set');noteVoices.clear();noteVoices.add({stop:()=>log.push('stop old')});log.length=0;sbSel=0;sbTap(4,8)");
+ assert.equal(run('log.join()'),'stop old,play 67');assert.equal(run('noteVoices.size'),1);assert.equal(run('sbPlaying'),false);assert.equal(queued(),0);
+ assert.equal(run('sbBars[0][0].s+" "+sbBars[0][0].f'),'4 8');run('sbUndo()');assert.equal(run('JSON.stringify(sbBars)'),before);
 });

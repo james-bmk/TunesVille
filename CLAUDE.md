@@ -12,6 +12,9 @@ Shared modules take their instrument from the active workspace. Root files are t
 | --- | --- |
 | Shell, navigation, Home, Fretboard, Ear training, audio | `app.js`, `curriculum.js` |
 | Piano | `piano.js` |
+| Guitar Studio: chord voicings, changes, chord finder (bilingual in file, shared `gs*` helpers) | `guitar-chords.js`, `guitar.css` |
+| Guitar Studio: CAGED explorer | `caged.js` |
+| Guitar Studio: solo builder | `solo.js` |
 | Piano Companion: voicings, voice leading, two hands, chord finder (bilingual in file) | `companion.js`, `companion.css` |
 | Songs: songbook, chord charts, import, transpose | `songs.js`, `discovery.js`, `spotify-local.js`, `chord-csv-worker.js` |
 | Progression Builder | `builder.js` |
@@ -49,6 +52,7 @@ Shared modules take their instrument from the active workspace. Root files are t
 ## English and Vietnamese
 - Every user-facing string, including toasts, confirms, placeholders, `aria-label` and `title`, needs both
   languages. Most go in `vi.js` (exact entries, or regex rules for dynamic text).
+- Guitar Studio pages hold both languages in code (`gsT`, `.gs-content`).
 - Theory and Bass Fill also hold bilingual content in their own files; follow the local pattern.
 - Do not translate song titles, lyrics, chord symbols, note names or user-entered values (see `viSkip`).
 
@@ -69,7 +73,7 @@ authorization. Use original or public-domain examples. Users' own imports stay o
 - Never commit API keys, tokens, credentials or user songbooks. Frontend code cannot keep secrets.
 - Preserve stored data: `localStorage` keys `fretlab-data-v1`, `fretlab-songbook-v1`,
   `fretlab-songbook-recovery-*`, `fretlab-builder-v1`, `fretlab-bass-fill-v1`, `fretlab-bass-genre-v1`, `fretlab-bass-guide-slow-v1`, `fretlab-bass-editor-v1`, `fretlab-bass-editor-fill-*`, `fretlab-bass-editor-draft-*`, `fretlab-bass-editor-migrated-v1`, `fretlab-bass-editor-recovery-*`, `fretlab-bass-editor-hidden-*`, `fretlab-lang-v1`,
-  `fretlab-companion-v1`, `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
+  `fretlab-companion-v1`, `fretlab-solo-v1-*` (one immutable key per saved solo version), `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
   and IndexedDB `fretlab-chordonomicon-v1`. Never rename, clear or change their shape without a
   backward-compatible migration that keeps the original recoverable.
 
