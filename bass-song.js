@@ -341,7 +341,7 @@ function bsSaveSource(id,{beats,bpm,reset},song=bsSong){
  // What this page shows now includes its own save.
  song.record=record;song.saved=value.bpm;
  // A saved tempo is now the newest one: both pages let go of what they held for this record and read it.
- if(bpm!==undefined){if((bsS.id||bsPrefs.source)===id)bsS.bpm=null;if(paStoreId(paS.id||paPrefs.source)===id)paS.bpm=null;}
+ if(bpm!==undefined){if((bsS.id||bsPrefs.source)===id)bsS.bpm=null;if(paStoreId(paS.id||paPrefs.source)===id)paS.bpm=null;if(gaStoreId(gaS.id||gaPrefs.source)===id)gaS.bpm=null;}
 }
 function bsSetBeats(i,value){
  const beats=Number(value);if(!Number.isInteger(i)||!bsSong?.chords[i]||!bsBeatChoices.includes(beats)||bsOutdated())return;

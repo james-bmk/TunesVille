@@ -45,6 +45,8 @@ Accompaniment|Đệm đàn
 Back a singer: what each hand plays, and when.|Đệm cho người hát: mỗi tay đánh gì và khi nào.
 Accompany on piano|Đệm bằng piano
 Guitar chord positions|Vị trí hợp âm trên guitar
+Accompany on guitar|Đệm bằng guitar
+Strum or fingerpick your chords in time.|Quạt hoặc rải hợp âm của bạn đúng nhịp.
 Open a chord sheet and see how to play each chord.|Mở bảng hợp âm và xem cách chơi từng hợp âm.
 Choose chords, listen to the loop and save it.|Chọn hợp âm, nghe vòng lặp và lưu lại.
 Practise bass lines and fills that lead into the next chord.|Luyện đường bass và câu fill dẫn sang hợp âm kế tiếp.
@@ -543,7 +545,7 @@ function viTranslate(s){
  return s.replace(t,v);
 }
 for(const line of 'Theory|Nhạc lý\nMusic theory|Nhạc lý ứng dụng\nUnderstand modes, chord relationships and the interactive circle of fifths.|Hiểu các mode, quan hệ hợp âm và vòng tròn quãng 5 tương tác.\nUnderstand this scale|Hiểu âm giai này\nExplore key relationships|Xem quan hệ tông'.split('\n')){const i=line.indexOf('|');viDict.set(line.slice(0,i),line.slice(i+1))}
-const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,.bs-content,.pa-content,.bld-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
+const viSkip='.gs-content,.theory-content,.cp-content,.bfg-page,.bfg-settings,.bfg-guide,.bfg-switch,.bfe-content,.bs-content,.pa-content,.ga-content,.bld-content,script,style,textarea,pre,code,.song-lyric-row,.song-section-title,.song-section>h3,.song-card-body h3,.song-card-body>p,.song-title-row h1,.song-title-row>div>p:not(.small),#uiLanguage';
 function viText(node){
  const parent=node.parentElement;if(!parent||parent.closest(viSkip))return;
  const old=viTexts.get(node),now=node.nodeValue,original=old&&now===old.translated?old.original:now;

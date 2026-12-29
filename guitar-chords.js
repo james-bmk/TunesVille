@@ -151,7 +151,7 @@ function gsDescribe(c,v){
 function gsDiagram(c,v){
  const base=v.max<=4?1:v.min,rows=Math.max(4,v.max-base+1),W=190,H=44+rows*30+34,x=s=>30+s*28,y=f=>44+(f-base)*30+15;
  let h=`<svg class="gs-diagram" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHTML(gsDescribe(c,v))}">`;
- for(let s=0;s<6;s++)h+=`<line class="gs-wire" x1="${x(s)}" y1="44" x2="${x(s)}" y2="${44+rows*30}"/>`;
+ for(let s=0;s<6;s++)h+=`<line class="gs-wire" data-s="${s}" x1="${x(s)}" y1="44" x2="${x(s)}" y2="${44+rows*30}"/>`;
  for(let r=0;r<=rows;r++)h+=`<line class="${r===0&&base===1?'gs-nutline':'gs-wire'}" x1="${x(0)}" y1="${44+r*30}" x2="${x(5)}" y2="${44+r*30}"/>`;
  if(base>1)h+=`<text class="gs-base" x="6" y="${y(base)+4}">${base}</text>`;
  if(v.barre)h+=`<rect class="gs-barre" x="${x(v.barre.from)-9}" y="${y(v.barre.fret)-9}" width="${x(v.barre.to)-x(v.barre.from)+18}" height="18" rx="9"/>`;

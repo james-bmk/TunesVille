@@ -1,0 +1,49 @@
+/* Guitar Accompaniment. Colours come from the shared variables; layout rows reuse the bs-* classes. */
+.ga-content>.card,.ga-content>.bs-notice{margin-bottom:10px;min-width:0}
+.ga-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 100px;gap:8px}
+.ga-controls .field{min-width:0;margin:0}
+.ga-controls select,.ga-controls input{width:100%;min-height:44px}
+.ga-content textarea{width:100%;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit}
+.ga-how{margin:8px 0 0}
+.ga-content .check{display:flex;gap:8px;align-items:center;min-height:44px}
+.ga-pair{margin:0 auto}
+.ga-content .ga-pair .gs-diagram{max-width:170px}
+.ga-content .ga-now .gs-wire.ga-ring{stroke:var(--warn);stroke-width:4}
+.ga-grid{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.ga-beat{display:grid;grid-template-columns:repeat(2,minmax(34px,1fr));gap:2px;flex:1 1 76px;max-width:150px}
+.ga-per4 .ga-beat{grid-template-columns:repeat(4,minmax(32px,1fr));flex-basis:138px;max-width:240px}
+.ga-beat.ga-down{border-left:2px solid var(--muted);padding-left:4px}
+.ga-cell{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:62px;min-width:0;padding:3px 1px;border:1px solid var(--line);border-radius:8px;background:var(--card2);color:var(--txt);line-height:1.15}
+.ga-cell small{font-size:11px;color:var(--muted)}
+.ga-cell b{font-size:19px}
+.ga-cell i{font-size:10px;font-style:normal;min-height:12px;color:var(--warn)}
+.ga-cell.ga-quiet b{color:var(--muted)}
+.ga-cell.ga-added{border-style:dashed}
+.ga-cell.ga-here{border:2px solid var(--accent);box-shadow:0 0 10px var(--accent)}
+.ga-content .bs-bar{flex-wrap:wrap}
+.ga-content .bs-bar p{flex-basis:90px}
+@media(max-width:760px){
+ .ga-content .header p{display:none}
+ .ga-controls{grid-template-columns:minmax(0,1fr) 84px}
+ .ga-controls>.field:first-child{grid-column:1/-1}
+ .ga-content .ga-pair .gs-diagram{max-width:140px}
+ .ga-how{display:none}
+ .ga-beat,.ga-per4 .ga-beat{flex:0 0 calc(50% - 4px);max-width:none}
+ .ga-per4 .ga-beat{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(orientation:landscape) and (max-height:500px) and (max-width:1100px){
+ .ga-content .header,.ga-how{display:none}
+ .ga-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px}
+ .ga-controls>.field:first-child{grid-column:auto}
+ /* Side by side, so the diagrams and the beat grid are both above the transport bar. */
+ .ga-content .ga-stage{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);column-gap:12px;align-content:start;align-items:start;padding:8px}
+ .ga-content .ga-stage>*{grid-column:2;min-width:0}
+ .ga-content .ga-stage>.ga-pair{grid-column:1;grid-row:1/span 9;gap:4px}
+ .ga-content .ga-stage>.ga-grid{grid-row:1;margin-top:0}
+ .ga-content .ga-pair figure{margin:0;font-size:13px}
+ .ga-content .ga-pair .gs-diagram{max-width:105px}
+ .ga-beat,.ga-per4 .ga-beat{flex:0 0 calc(50% - 4px);max-width:none}
+ .ga-per4 .ga-beat{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .ga-cell{min-height:44px}
+ .ga-content .ga-top{padding:8px}
+}
