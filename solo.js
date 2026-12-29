@@ -230,9 +230,12 @@ function sbAddCustom(){const p=sbPalette;sbAddChord(songNames[p.pc]+p.q+(p.bass>
 function sbSelectBar(i){sbEnsure();sbSelBar=flNumber(i,0,sbBars.length-1,0,true);sbSel=0;gsRender()}
 function sbSelect(i){sbEnsure();sbSel=flNumber(i,0,sbBars[sbSelBar].length-1,0,true);const e=sbBars[sbSelBar][sbSel];if(!e.rest&&!sbPlaying)playNote(gsOpen[e.s]+e.f,.7,'guitar');gsRender()}
 function sbTap(s,f){
- sbEnsure();playNote(gsOpen[s]+f,.7,'guitar');
+ sbEnsure();
+ // Editing stops the solo first: stopping after the tap would cut off the note just chosen.
+ if(sbTapMode==='set')gsStop();
+ playNote(gsOpen[s]+f,.7,'guitar');
  if(sbTapMode!=='set'){gsFlash(s,f);return;}
- gsStop();sbRemember();const events=sbBars[sbSelBar];events[sbSel]={d:events[sbSel].d,s,f,t:''};gsRender();
+ sbRemember();const events=sbBars[sbSelBar];events[sbSel]={d:events[sbSel].d,s,f,t:''};gsRender();
 }
 function sbSetTap(mode){sbTapMode=mode==='set'?'set':'listen';gsRender()}
 function sbEdit(action,value){

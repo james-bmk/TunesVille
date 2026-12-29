@@ -1011,3 +1011,15 @@ test('Review 6: techniques are labelled as written notation that playback does n
  let html=run('soloPage()');assert.match(html,/Technique \(notation only\)/);assert.match(html,/written notation only: playback does not perform them/);
  run("uiLang='vi'");html=run('soloPage()');assert.match(html,/chỉ ghi ký hiệu/);assert.match(html,/âm thanh phát lại không diễn tả/);
 });
+test('Review 7: tapping the neck lets the chosen note ring, stopping playback only when editing',()=>{
+ const {run}=soloBoot();
+ run(`globalThis.log=[];playNote=m=>{noteVoices.add({stop:()=>log.push('stop '+m)});log.push('play '+m)}`);
+ const queued=()=>run('seqTimers.length');
+ // Listen: the tapped note plays over the running solo, which carries on.
+ run("sbSetTap('listen');sbPlaying=true;seqTimers.push(1);log.length=0");const before=run('JSON.stringify(sbBars)');
+ run('sbTap(5,7)');assert.equal(run('log.join()'),'play 71');assert.equal(run('sbPlaying'),true);assert.equal(queued(),1);assert.equal(run('JSON.stringify(sbBars)'),before);
+ // Set: playback stops first, then the chosen note plays and is not cut off.
+ run("sbSetTap('set');noteVoices.clear();noteVoices.add({stop:()=>log.push('stop old')});log.length=0;sbSel=0;sbTap(4,8)");
+ assert.equal(run('log.join()'),'stop old,play 67');assert.equal(run('noteVoices.size'),1);assert.equal(run('sbPlaying'),false);assert.equal(queued(),0);
+ assert.equal(run('sbBars[0][0].s+" "+sbBars[0][0].f'),'4 8');run('sbUndo()');assert.equal(run('JSON.stringify(sbBars)'),before);
+});
