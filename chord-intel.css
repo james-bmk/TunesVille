@@ -1,0 +1,27 @@
+/* Chord Intelligence panels inside Piano Companion and Guitar Chord Studio. */
+.ci-content{margin-top:12px;min-width:0}
+.ci-content p,.ci-content li{overflow-wrap:anywhere;line-height:1.5}
+.ci-content ul{padding-left:18px;margin:6px 0}
+.ci-row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.ci-row .btn,.ci-example .btn{min-height:44px;white-space:normal}
+.ci-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 0}
+.ci-fields .field{min-width:0;margin:0}
+.ci-verdict{border-left:3px solid var(--accent);padding-left:10px}
+.ci-chip{min-width:64px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card2);color:var(--txt);padding:4px 10px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center}
+.ci-chip small{font-size:11px;color:var(--muted)}
+.ci-content .ci-next{list-style:none;padding:0}
+.ci-next li{display:flex;gap:10px;align-items:flex-start;margin-bottom:8px}
+.ci-next li>.ci-chip{flex:0 0 auto}
+.ci-next small{display:block;color:var(--muted)}
+.ci-example{border-top:1px solid var(--line);padding:4px 0 8px}
+.ci-sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.ci-sides.ci-guitar{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ci-side{margin:0;border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0;text-align:center}
+.ci-side small{color:var(--muted)}
+.ci-piano{display:block;width:100%;max-width:420px;margin:6px auto 0}
+.ci-side .gs-diagram{max-width:100%;height:auto}
+.ci-white{fill:#eef0f8;stroke:#2a304a}
+.ci-black{fill:#161a2c}
+.ci-dot{fill:var(--mint);stroke:#090b14}
+.ci-dot.ci-own{fill:var(--warn)}
+.ci-note{fill:#090b14;font-size:7.5px;font-weight:700;text-anchor:middle}
