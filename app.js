@@ -363,6 +363,8 @@ window.addEventListener?.('storage',e=>{
  else if(e.key==='fretlab-companion-v1')cpStore.sync();
  else if(e.key==='fretlab-bass-song-prefs-v1')bsStore.sync();
  else if(e.key==='fretlab-accompany-v1')paStore.sync();
+ // The play pages also follow their chords and the timing saved for them.
+ if(e.key==='fretlab-songbook-v1'||e.key==='fretlab-builder-v1'||e.key?.startsWith(bsSongPrefix)){bsRefresh();paRefresh();}
 });
 render();
 initUiLanguage();
