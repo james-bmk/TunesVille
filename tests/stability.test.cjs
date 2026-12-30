@@ -2681,3 +2681,14 @@ test('the sidebar starts with a Home button too',()=>{
   assert.equal(/^<button type="button" class="on"[^>]*aria-current="page"/.test(nav),p==='today',p);
  }
 });
+
+test('keys outside the chosen scale or chord are dimmed, and Free play dims nothing',()=>{
+ const {run}=boot();
+ const keys=()=>[...run('pianoKeys()').matchAll(/class="piano-key ([^"]*)"[^>]*data-piano-midi="(\d+)"/g)].map(m=>[m[1].split(' ').includes('piano-off-key'),Number(m[2])]);
+ for(const mode of ['scale','chord'])for(let pc=0;pc<12;pc++){
+  run(`page='piano';pianoMode='${mode}';pianoRoot=${60+pc}`);
+  const inside=new Set(JSON.parse(run('JSON.stringify(pianoDef().ints.map(v=>(pianoRoot+v)%12))')));
+  for(const [off,m] of keys())assert.equal(off,!inside.has(m%12),mode+' '+pc+' '+m);
+ }
+ run("pianoMode='free'");assert.ok(keys().every(([off])=>!off));
+});
