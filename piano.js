@@ -2,12 +2,13 @@
 // Standalone keyboard explorer; guitar and bass courses remain independent.
 let pianoMode='scale',pianoRoot=60,pianoScale='Major',pianoQuality='',pianoInversion=0,pianoBpm=70,pianoOctaves=(window.innerWidth<=760?2:3),pianoStart=48,pianoLabels='both',pianoPickRoot=false,pianoGuided=-1,pianoGuideDone=false,pianoStatus='',pianoTimers=[],pianoVoices=new Set(),pianoFlashTimers=new Map();
 const pianoBlack=new Set([1,3,6,8,10]);
-// On a phone the keyboard shows just the pattern, so it needs no sideways scrolling. A chosen span turns this off.
+// On a phone the keyboard shows just the pattern at a tappable key width. A wide chord may still need a swipe,
+// which the page says. A chosen span turns this off.
 let pianoFit=true;
 const pianoFits=()=>pianoFit&&pianoMode!=='free'&&window.innerWidth<=600;
 function pianoSpan(){
  if(!pianoFits())return [pianoStart,pianoStart+pianoOctaves*12];
- let low=pianoRoot,high=Math.max(pianoRoot+12,...pianoPath());
+ const path=pianoPath();let low=Math.min(...path),high=Math.max(Math.min(low+12,108),...path);
  while(pianoBlack.has(pianoPC(low)))low--;
  while(pianoBlack.has(pianoPC(high)))high++;
  return [low,high];
@@ -78,7 +79,8 @@ function pianoPage(){
  (notFree?'<div class="piano-controls">'+field('pianoRoot','Key','pianoSetRoot(Number(this.value))',opts(rootNames.map((n,i)=>[i,n]),pianoPC(pianoRoot)))+
  (isScale?field('pianoShape','Scale','pianoSetScale(this.value)',opts(Object.keys(scales),pianoScale)):field('pianoChord','Chord quality','pianoSetQuality(this.value)',opts(Object.entries(songQualities).map(([q,c])=>[q,c.name]),pianoQuality)))+'</div>':'')+
  '<div class="piano-readout"><h2>'+escapeHTML(def.name)+'</h2>'+(notFree?'<p class="piano-start"><span>START HERE</span> <strong>'+escapeHTML(pianoFullName(path[0]))+'</strong></p>':'')+'</div>'+
- '<div class="piano-board-head"><span>Low notes</span><div><button type="button" class="btn ghost smallbtn" onclick="pianoShift(-1)" aria-label="Show lower octave" '+((pianoFits()?pianoRoot-12<24:pianoStart<=24)?'disabled':'')+'>− Octave</button><button type="button" class="btn ghost smallbtn" onclick="pianoShift(1)" aria-label="Show higher octave" '+((pianoFits()?pianoRoot+12>96:pianoStart>=108-pianoOctaves*12)?'disabled':'')+'>+ Octave</button></div><span>High notes</span></div>'+
+ '<div class="piano-board-head"><span>Low notes</span><div><button type="button" class="btn ghost smallbtn" onclick="pianoShift(-1)" aria-label="Show lower octave" '+(pianoCanShift(-1)?'':'disabled')+'>− Octave</button><button type="button" class="btn ghost smallbtn" onclick="pianoShift(1)" aria-label="Show higher octave" '+(pianoCanShift(1)?'':'disabled')+'>+ Octave</button></div><span>High notes</span></div>'+
+ '<p class="small piano-swipe" id="pianoSwipe" hidden>This pattern is wider than your screen. Swipe the keyboard sideways to see every numbered key.</p>'+
  '<div class="piano-scroll" id="pianoScroll" tabindex="0" aria-label="Scrollable piano keyboard">'+pianoKeys()+'</div>'+
  (notFree?'<div class="piano-actions">'+button(isScale?'Play scale':'Play chord',"pianoPlay('"+(isScale?'asc':'chord')+"')",'')+button('Stop','pianoStop()','ghost')+'</div>':'')+
  '<div class="piano-current" id="pianoCurrent" role="status">'+escapeHTML(pianoStatus|| (pianoGuided>=0?'Next: '+pianoFullName(path[pianoGuided]):notFree?explanation:'Play any key to hear its pitch.'))+'</div>'+
@@ -91,11 +93,21 @@ function pianoPage(){
  (notFree?'<label class="check"><input type="checkbox" '+(pianoPickRoot?'checked':'')+' onchange="pianoSetPick(this.checked)"> Set any clicked note as root</label>':'')+
  '<h3>Play with your computer keyboard</h3><p class="small">The white keys use A S D F G H J K and black keys use W E T Y U, starting from C'+pianoOctave(pianoRoot)+'. The shortcut letters are shown on the keys. Sound is synthesized locally in your browser.</p>')+'</section>';
 }
-function pianoRevealRoot(){const now=$('#pianoScroll');if(!now)return;const k=now.querySelector('[data-piano-midi="'+pianoRoot+'"]');if(k&&now.scrollWidth>now.clientWidth)now.scrollLeft=Math.max(0,k.offsetLeft-now.clientWidth*.18);}
+// Shows where to start: the root, or on a fitted phone keyboard the lowest note of the pattern.
+function pianoRevealRoot(){
+ const now=$('#pianoScroll');if(!now)return;
+ const fit=pianoFits(),k=now.querySelector('[data-piano-midi="'+(fit?Math.min(...pianoPath()):pianoRoot)+'"]');
+ if(k&&now.scrollWidth>now.clientWidth)now.scrollLeft=Math.max(0,k.offsetLeft-(fit?4:now.clientWidth*.18));
+ pianoScrollHint();
+}
+function pianoScrollHint(){pianoWasFit=pianoFits();const box=$('#pianoScroll'),hint=$('#pianoSwipe');if(box&&hint)hint.hidden=!(pianoFits()&&box.scrollWidth>box.clientWidth+1);}
+// Turning the phone changes what fits.
+let pianoWasFit=pianoFits();
+window.addEventListener?.('resize',()=>{if(page!=='piano')return;if(pianoFits()!==pianoWasFit)pianoRender(false);else pianoScrollHint();});
 function pianoRender(keepScroll=true){
  if(page!=='piano')return;
  const old=$('#pianoScroll'),scroll=old&&keepScroll?old.scrollLeft:0;$('#view').innerHTML=pianoPage();
- const now=$('#pianoScroll');if(now){now.scrollLeft=scroll;if(!keepScroll)pianoRevealRoot();}
+ const now=$('#pianoScroll');if(now){now.scrollLeft=scroll;if(keepScroll)pianoScrollHint();else pianoRevealRoot();}
 }
 function pianoStop(clear=true){
  pianoTimers.forEach(clearTimeout);pianoTimers=[];
@@ -114,7 +126,18 @@ function pianoSetOctave(v){pianoReset();pianoRoot=(v+1)*12+pianoPC(pianoRoot);pi
 function pianoSetLabel(v){pianoLabels=v;pianoRender()}
 function pianoSetRange(v){pianoFit=v===0;if(!v){pianoRender(false);return}pianoOctaves=v;pianoStart=Math.floor(pianoRoot/12)*12-(v>2?12:0);pianoKeepRange();pianoRender(false)}
 function pianoSetPick(v){pianoPickRoot=v;pianoGuided=-1;pianoGuideDone=false;pianoStatus='';pianoRender()}
-function pianoShift(v){pianoReset();const next=pianoStart+v*12;if(next<24||next>108-pianoOctaves*12)return;pianoStart=next;pianoRoot=Math.max(pianoStart,Math.min(pianoStart+(pianoOctaves-1)*12+11,pianoRoot+v*12));pianoKeepRange();pianoRender(false)}
+// A fitted keyboard follows the pattern, so its octave buttons move the pattern. Otherwise the keys shown move too.
+// Returns where a press would lead, or null when nothing would change, so a button is never on without effect.
+function pianoShifted(v){
+ const was=[pianoStart,pianoRoot,pianoStatus],path=pianoPath(),root=pianoRoot+v*12,fits=pianoFits();
+ if(root>=24&&root<108&&root+(path.length?Math.max(...path)-pianoRoot:0)<=108)pianoRoot=root;
+ if(!fits)pianoStart=Math.max(24,Math.min(pianoStart+v*12,108-pianoOctaves*12));
+ pianoKeepRange();
+ const next=[pianoStart,pianoRoot];[pianoStart,pianoRoot,pianoStatus]=was;
+ return (fits?next[1]!==was[1]:next[0]!==was[0]||next[1]!==was[1])?next:null;
+}
+const pianoCanShift=v=>!!pianoShifted(v);
+function pianoShift(v){pianoReset();const next=pianoShifted(v);if(!next)return;[pianoStart,pianoRoot]=next;pianoRender(false)}
 // Percussive additive synthesis with a decaying harmonic envelope.
 function pianoSound(m,dur=.9,volume=.15,when){
  try{const a=audio(),t=when??a.currentTime,master=a.createGain(),f=440*2**((m-69)/12);master.gain.setValueAtTime(.0001,t);master.gain.exponentialRampToValueAtTime(volume,t+.012);master.gain.exponentialRampToValueAtTime(Math.max(.004,volume*.18),t+Math.min(.18,dur*.4));master.gain.exponentialRampToValueAtTime(.0001,t+dur);master.connect(a.destination);

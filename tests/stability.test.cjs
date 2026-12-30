@@ -2586,3 +2586,33 @@ test('navigation: Forward reopens the right song editor from saved text only',()
  assert.equal(navBoot({'fretlab-songbook-v1':JSON.stringify([song])},'#/guitar/songs/my-1/edit').run('[songEditing,songEditId].join()'),'true,my-1');
  const gone=navBoot({},'#/guitar/songs/my-1/edit');assert.equal(gone.run('[page,songEditing,songSelectedId].join()'),'songs,false,');assert.equal(gone.hash(),'#/guitar/songs');
 });
+test('piano: an enabled octave button always moves the keyboard and a disabled one cannot, on phone and desktop',()=>{
+ const {run,ctx}=boot();
+ for(const width of [360,1366]){
+  ctx.window.innerWidth=width;
+  const stuck=run(`(()=>{const bad=[];pianoRender=()=>{};pianoStop=()=>{};
+   const state=()=>[pianoSpan().join(),pianoRoot].join();
+   for(const mode of ['scale','chord'])for(const quality of Object.keys(songQualities))for(let inversion=0;inversion<(mode==='chord'?songQualities[quality].ints.length:1);inversion++)
+   for(let root=24;root<108;root++)for(const v of [-1,1]){
+    pianoMode=mode;pianoScale='Major';pianoQuality=quality;pianoInversion=inversion;pianoRoot=root;pianoStart=48;pianoKeepRange();
+    const before=state(),can=pianoCanShift(v);pianoShift(v);
+    if(can===(before===state()))bad.push([mode,quality,inversion,root,v,can].join(' '));
+   }return bad.slice(0,5)})()`);
+  assert.equal(stuck.join(';'),'',String(width));
+ }
+ // C2 is the lowest octave: the lower button is off there.
+ ctx.window.innerWidth=360;run("pianoMode='scale';pianoRoot=24;pianoStart=24;pianoKeepRange()");
+ assert.match(run('pianoPage()'),/aria-label="Show lower octave" disabled/);
+ run("pianoRoot=36;pianoKeepRange()");assert.doesNotMatch(run('pianoPage()'),/aria-label="Show lower octave" disabled/);
+ run('pianoShift(-1)');assert.equal(run('pianoRoot'),24);
+});
+test('piano: a phone keyboard starts at the lowest note of an inversion, and says when to swipe',()=>{
+ const {run,ctx}=boot();ctx.window.innerWidth=360;
+ run("pianoMode='chord';pianoQuality='maj7';pianoRoot=60;pianoInversion=2;pianoKeepRange()");
+ assert.equal(run('pianoSpan()[0]'),run('Math.min(...pianoPath())'));
+ assert.match(run('pianoPage()'),/id="pianoSwipe" hidden>This pattern is wider than your screen/);
+ const box={scrollWidth:400,clientWidth:300},hint={hidden:true};ctx.document.querySelector=s=>s==='#pianoScroll'?box:s==='#pianoSwipe'?hint:null;
+ run('pianoScrollHint()');assert.equal(hint.hidden,false);
+ box.scrollWidth=300;run('pianoScrollHint()');assert.equal(hint.hidden,true);
+ assert.ok(run("viTranslate('This pattern is wider than your screen. Swipe the keyboard sideways to see every numbered key.')").startsWith('Mẫu'));
+});

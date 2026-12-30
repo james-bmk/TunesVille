@@ -240,6 +240,7 @@ Selected chord|Hợp âm được chọn
 Other chord notes|Nốt khác của hợp âm
 Tap any key to play|Chạm phím bất kỳ để chơi
 Drag or scroll horizontally on smaller screens.|Kéo hoặc cuộn ngang trên màn hình nhỏ.
+This pattern is wider than your screen. Swipe the keyboard sideways to see every numbered key.|Mẫu này rộng hơn màn hình. Vuốt ngang bàn phím để thấy đủ các phím được đánh số.
 Key labels|Nhãn phím
 Keyboard span|Phạm vi bàn phím
 Hide note labels|Ẩn tên nốt

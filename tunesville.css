@@ -277,3 +277,4 @@ html:not([lang=vi]) .how-to [lang=vi],html[lang=vi] .how-to [lang=en]{display:no
 .fret-labels button[aria-pressed=true]::before{content:'✓ '}
 
 @media(max-width:600px){.piano-panel .piano-keyboard{min-width:calc(var(--white-count) * 33px)}}
+.piano-swipe{color:var(--warn);margin:4px 0}
