@@ -36,7 +36,7 @@ function saveInstrument(i){data.instrument=i;try{localStorage.setItem('fretlab-i
 // Selecting an instrument is session state. It never rewrites the saved progression.
 function useWorkspace(w){
  if(!workspaces[w]||w===workspace)return;workspace=w;
- if(w!=='piano'&&inst!==w){guidedStep=-1;guideComplete=false;inst=w;shapeString=Math.min(shapeString,tuning[inst].length-1);saveInstrument(w);}
+ if(w!=='piano'&&inst!==w){guidedStep=-1;guideComplete=false;inst=w;shapeString=Math.min(shapeString,tuning[inst].length-1);if(!flApplying)saveInstrument(w);}
  songInstrument=w;songVoicing=0;tgInstrument=w;earQ=null;earSelected=null;
  builder.instrument=w;
 }
@@ -75,10 +75,11 @@ function render(){
  if(page==='tools'){updateMetro();updatePractice();updateTunerUI(null)}
  if(page==='piano')pianoRevealRoot();
  if(page==='fretboard'&&window.innerWidth<=950&&fretView==='full')revealFretRoot();
+ flSyncRoute();
 }
 // Routes of retired tools lead to the workspace that held them.
 const retiredPages={solo:'guitarhub'};
-function go(p){if(flOwn(retiredPages,p))p=retiredPages[p];if(!navs.some(n=>n[0]===p))return;const target=pageWorkspace(p);if(page!==p){if(page==='ear')pianoStop(false);if(page==='builder')builderStop(false);if(page==='bassfill')bfStop(false);if(page==='bassplay')bsLeave();if(page==='accompany')paLeave();if(page==='gaccompany')gaLeave();if(page==='songs'){stopSong();cancelLocalSpotify(false);songImportRequest++;clearTimeout(songFormatTimer);}if(page==='companion')pianoStop(false);if(page==='piano'){pianoStop(false);if(p==='songs'){songInstrument='piano';songVoicing=songPianoVoicingMemory.get(songCurrentChord()?.label)||0;}}stopSequence();if(page==='fretboard'){guidedStep=-1;guideComplete=false;}if(page==='tools'&&p!=='tools'){stopTuner();if(metroRunning)toggleMetro();}page=p;useWorkspace(target);render();window.scrollTo({top:0,behavior:'instant'})}else if(target&&target!==workspace){stopSequence();useWorkspace(target);render();}}
+function go(p,w){if(flOwn(retiredPages,p))p=retiredPages[p];if(!navs.some(n=>n[0]===p))return;const target=flPageIn(w,p)?w:pageWorkspace(p);if(page!==p){flSaveSession();if(page==='ear')pianoStop(false);if(page==='builder')builderStop(false);if(page==='bassfill')bfStop(false);if(page==='bassplay')bsLeave();if(page==='accompany')paLeave();if(page==='gaccompany')gaLeave();if(page==='songs'){stopSong();cancelLocalSpotify(false);songImportRequest++;clearTimeout(songFormatTimer);}if(page==='companion')pianoStop(false);if(page==='piano'){pianoStop(false);if(p==='songs'){songInstrument='piano';songVoicing=songPianoVoicingMemory.get(songCurrentChord()?.label)||0;}}stopSequence();if(page==='fretboard'){guidedStep=-1;guideComplete=false;}if(page==='tools'&&p!=='tools'){stopTuner();if(metroRunning)toggleMetro();}page=p;useWorkspace(target);render();window.scrollTo({top:0,behavior:'instant'})}else if(target&&target!==workspace){stopSequence();useWorkspace(target);render();}}
 function switchInst(i){if(!['guitar','bass'].includes(i))return;if(i===inst){if(page==='songs'&&songSelectedId&&!songEditing)setSongInstrument(i);return;}if(page==='piano')pianoReset();if(page==='songs'){stopSong();songVoicing=0;}if(currentPractice()>0){toast('Save or reset your practice session before switching instruments.');go('tools');return;}stopSequence();stopTuner();guidedStep=-1;guideComplete=false;inst=i;if(page==='songs')songInstrument=i;shapeString=Math.min(shapeString,tuning[inst].length-1);saveInstrument(i);useWorkspace(i);if(page==='lesson')page='course';earQ=null;earSelected=null;render();toast(cap(i)+' mode')}
 function heading(k,h,p){return `<header class="header"><div><h1>${h}</h1><p>${p}</p></div></header>`}
 function stat(label,value,hint){return `<div class="card stat"><span class="small">${label}</span><b>${value}</b><span class="small">${hint}</span></div>`}
@@ -371,5 +372,6 @@ window.addEventListener?.('storage',e=>{
  // The play pages also follow their chords and the timing saved for them.
  if(e.key==='fretlab-songbook-v1'||e.key==='fretlab-builder-v1'||e.key?.startsWith(bsSongPrefix)){bsRefresh();paRefresh();gpRefresh();gaRefresh();}
 });
+flStart();
 render();
 initUiLanguage();
