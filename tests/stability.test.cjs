@@ -2692,3 +2692,15 @@ test('keys outside the chosen scale or chord are dimmed, and Free play dims noth
  }
  run("pianoMode='free'");assert.ok(keys().every(([off])=>!off));
 });
+
+test('labels on dimmed piano keys keep at least 4.5:1 contrast',()=>{
+ const css=fs.readFileSync(path.join(root,'style.css'),'utf8');
+ assert.doesNotMatch(css,/piano-off-key[^{}]*\{[^}]*(filter|opacity:\.)/);
+ const lum=hex=>[0,1,2].map(i=>parseInt(hex.length===4?hex[i+1]+hex[i+1]:hex.slice(1+i*2,3+i*2),16)/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+ const ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+ for(const key of ['white','black']){
+  const rest='.piano-'+key+'.piano-off-key:not(.piano-sounding):not(:active)',rule=selector=>css.slice(css.indexOf(selector+'{')+selector.length+1).split('}')[0];
+  const text=rule(rest).match(/(?:^|;)color:(#[0-9a-f]{3,6})/)[1];
+  for(const selector of [rest,rest+':hover'])assert.ok(ratio(text,rule(selector).match(/background:(#[0-9a-f]{3,6})/)[1])>=4.5,selector);
+ }
+});
