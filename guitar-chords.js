@@ -183,9 +183,9 @@ function gcSet(key,value){
  gsRender();
 }
 function gsStop(){stopSequence();}
-function gsStrum(v,arpeggio=false,delay=0){
+function gsStrum(v,arpeggio=false,delay=0,capo=0){
  const notes=v.positions.map((f,s)=>f<0?null:gsOpen[s]+f).filter(m=>m!==null);
- notes.forEach((m,i)=>seqTimers.push(setTimeout(()=>playNote(m,arpeggio?1.1:1.6,'guitar',.12),delay+i*(arpeggio?260:28))));
+ notes.forEach((m,i)=>seqTimers.push(setTimeout(()=>playNote(m+capo,arpeggio?1.1:1.6,'guitar',.12),delay+i*(arpeggio?260:28))));
 }
 function gcPlay(arpeggio){gsStop();const {v}=gcCurrent();if(v){audio();gsStrum(v,arpeggio)}}
 function gcString(s){const {v}=gcCurrent();if(v&&v.positions[s]>=0)playNote(gsOpen[s]+v.positions[s],1,'guitar')}

@@ -2868,3 +2868,59 @@ test('power chords keep the written names in the words sheet and on separate car
  assert.deepEqual(names(words,/data-ga-chord="\d+"[^>]*>([^<]*)</g),['C → C5','Cm → C5','C5','C → C5']);
  assert.deepEqual(names(sheet,/<b>([^<]*)<\/b>/g),['C → C5','Cm → C5','C5']);
 });
+test('a song capo keeps guitar shapes, raises what sounds, and gives bass and piano the sounding chords',()=>{
+ const {run,storage}=gaBoot();
+ run("window.scrollTo=()=>{};userSongs.push({id:'cp',title:'Capo',artist:'',key:'C',bpm:80,beats:4,chart:'| C | Am | F | G |'});saveSongCapo('cp',3);gaOpen('song:cp');gaBuild()");
+ assert.equal(storage['fretlab-song-capo-v1-cp']??run("localStorage.getItem('fretlab-song-capo-v1-cp')"),'3');
+ const names=code=>run(code+".chords.map(x=>x.label).join(' ')");
+ assert.equal(names('gaSong'),'C Am F G');
+ assert.equal(names("bsRead('song:cp',{})"),'E♭ Cm A♭ B♭');
+ run("var heard=[];playNote=m=>heard.push(m);gaVoice(gaLine.events[0],1,0)");
+ assert.deepEqual(run('heard.slice()'),run('gaLine.events[0].notes.map(n=>n.midi+3)'));
+ run("songSelect('cp');setSongInstrument('guitar')");
+ assert.equal(run('songCurrentChord().label'),'C');
+ run("songInstrument='piano'");
+ assert.equal(run('songCurrentChord().label'),'E♭');
+ run("saveSongCapo('cp',99);saveSongCapo('cp',-1)");assert.equal(run("loadSongCapo('cp')"),3);
+ run("saveSongCapo('cp',0)");assert.equal(names("bsRead('song:cp',{})"),'C Am F G');
+});
+// Two tabs on one storage: `b` has the song open, `a` changes its capo.
+function capoTabs(){
+ const storage=new Map(),song="userSongs.push({id:'cp',title:'Capo',artist:'',key:'C',bpm:80,beats:4,chart:'| C | Am | F | G |'})";
+ const a=boot({},storage),b=boot({},storage);
+ a.run(song);b.run(song);
+ b.run("render=()=>{globalThis.renders=(globalThis.renders||0)+1};cancelAnimationFrame=()=>{};toast=()=>{};window.scrollTo=()=>{}");
+ gaFakeAudio(b.run);
+ return {a,b,storage,hear:storageListener(b)};
+}
+const capoViews={
+ gaccompany:{open:"gaOpen('song:cp');gaBuild();gaS.from=1;gaS.to=2;gaS.sel=2;gaBuild()",play:'gaToggle()',state:'gaState',kept:"[gaS.from,gaS.to,gaS.sel].join()",shown:"gaSong.capo+':'+gaSong.chords.map(x=>x.label).join(' ')",with:'3:C Am F G',without:'0:C Am F G'},
+ bassplay:{open:"bsOpen('song:cp');bsBuild();bsS.from=1;bsS.to=2;bsS.sel=2;bsBuild()",play:'bsToggle()',state:'bsState',kept:"[bsS.from,bsS.to,bsS.sel].join()",shown:"bsSong.chords.map(x=>x.label).join(' ')",with:'E♭ Cm A♭ B♭',without:'C Am F G'},
+ accompany:{open:"paOpen('song:cp');paBuild();paS.from=1;paS.to=2;paS.sel=2;paBuild()",play:'paToggle()',state:'paState',kept:"[paS.from,paS.to,paS.sel].join()",shown:"paSong.chords.map(x=>x.label).join(' ')",with:'E♭ Cm A♭ B♭',without:'C Am F G'},
+};
+for(const [name,v] of Object.entries(capoViews))test(`a capo changed or removed in another tab stops and refreshes ${name}, keeping range, selection and saved data`,()=>{
+ const {a,b,storage,hear}=capoTabs(),key='fretlab-song-capo-v1-cp';
+ b.run(`page='${name}';${v.open}`);
+ assert.equal(b.run(v.shown),v.without);
+ for(const [capo,want] of [[3,v.with],[0,v.without]]){
+  b.run(v.play);assert.equal(b.run(v.state),'playing');
+  a.run(`saveSongCapo('cp',${capo})`);
+  const saved=JSON.stringify([...storage]);
+  hear(key);
+  assert.equal(b.run(v.state),'stopped');
+  assert.equal(b.run(v.shown),want);
+  assert.equal(b.run(v.kept),'1,2,2');
+  assert.equal(JSON.stringify([...storage]),saved);
+ }
+ // A capo saved for a different song leaves this one playing.
+ b.run(v.play);a.run("saveSongCapo('other',5)");hear('fretlab-song-capo-v1-other');
+ assert.equal(b.run(v.state),'playing');
+});
+test('the open song page stops and redraws only for its own capo changed in another tab',()=>{
+ const {a,b,hear}=capoTabs();
+ b.run("page='songs';songSelect('cp');songSelectedId='cp';setSongInstrument('piano');songActive=2;renders=0;songPlaying=true");
+ a.run("saveSongCapo('cp',3)");hear('fretlab-song-capo-v1-cp');
+ assert.deepEqual([b.run('songPlaying'),b.run('renders'),b.run('songActive'),b.run('songCurrentChord().label')],[false,1,2,'A♭']);
+ b.run('songPlaying=true');hear('fretlab-song-capo-v1-other');
+ assert.deepEqual([b.run('songPlaying'),b.run('renders')],[true,1]);
+});

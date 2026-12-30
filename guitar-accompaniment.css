@@ -5,6 +5,10 @@
 .ga-controls select,.ga-controls input{width:100%;min-height:44px}
 .ga-content textarea{width:100%;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit}
 .ga-how{margin:8px 0 0}
+.ga-capo{display:flex;gap:10px;align-items:end;margin-top:8px}
+.ga-capo .field{margin:0;width:110px;flex:none}
+.ga-capo select{width:100%;min-height:44px}
+.ga-capo p{margin:0}
 .ga-content .check{display:flex;gap:8px;align-items:center;min-height:44px}
 .ga-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-bottom:10px;scroll-margin-top:68px}
 .ga-sheet .gp-chord{justify-content:flex-start;gap:2px;padding:6px 4px;scroll-margin:80px 0 160px}

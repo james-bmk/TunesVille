@@ -444,6 +444,8 @@ window.addEventListener?.('storage',e=>{
  else if(e.key===gaKey)gaStore.sync();
  // The play pages also follow their chords and the timing saved for them.
  if(e.key==='fretlab-songbook-v1'||e.key==='fretlab-builder-v1'||e.key?.startsWith(bsSongPrefix)){bsRefresh();paRefresh();gpRefresh();gaRefresh();}
+ // A capo changes what bass, piano and the song page show, and what guitar sounds. Shapes stay as they are.
+ if(e.key?.startsWith(songCapoKey(''))){bsRefresh();paRefresh();gaRefresh();songCapoChanged(e.key);}
 });
 flStart();
 render();

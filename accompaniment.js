@@ -275,7 +275,7 @@ function paRefresh(shown=paSong){
  if(page!=='accompany'||!shown)return false;
  const fresh=paData();if(bsVersion(fresh)===bsVersion(shown))return false;
  const field=$('#pa-chart'),typed=field&&field.value.trim()!==paPrefs.chart?field.value:null;
- paStop();
+ const sel=paS.sel;paStop();paS.sel=sel;
  if(fresh.sig!==shown.sig){paS.from=0;paS.to=null;paS.sel=0;}
  if(fresh.saved!==shown.saved)paS.bpm=null;
  paBuild();paRender();if(typed!==null&&$('#pa-chart'))$('#pa-chart').value=typed;
@@ -564,7 +564,7 @@ function paPage(){
   '<div class="bs-strip" role="group" aria-label="'+t('Chord progression','Vòng hợp âm')+'">'+strip+'</div>'+
   '<section class="card pa-stage" id="paStage" data-n="'+segment+'">'+paStage(segment)+'</section>'+transport+
   (notes.length?'<div class="bs-notice" role="note">'+notes.map(x=>'<p class="small">'+x+'</p>').join('')+'</div>':'')+
-  '<section class="card pa-more"><p class="small pa-about">'+about+data.meter+' '+t('beats per bar','phách mỗi ô')+'</p>'+compare+pedal+settings+timing+'</section></div>';
+  '<section class="card pa-more"><p class="small pa-about">'+about+data.meter+' '+t('beats per bar','phách mỗi ô')+(data.capo?' · '+t('includes capo ','đã cộng capo ngăn ')+data.capo:'')+'</p>'+compare+pedal+settings+timing+'</section></div>';
 }
 // A rotation or resize changes how many keys fit.
 let paWasNarrow=null;

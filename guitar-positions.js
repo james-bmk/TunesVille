@@ -201,7 +201,7 @@ function gpData(){
  if(gpSource!=='mine'){
   const song=songAll().find(s=>'song:'+s.id===gpSource);
   if(gpSource==='builder'||song){
-   const data=bsRead(gpSource,{transpose:song?loadSongTranspose(song):0,meter:null,bpm:null,chart:'',chartMeter:4,key:-1});
+   const data=bsRead(gpSource,{transpose:song?loadSongTranspose(song):0,meter:null,bpm:null,chart:'',chartMeter:4,key:-1,shapes:true});
    return {chords:data.chords.map(x=>x.c),problem:data.problem,trimmed:!!data.trimmed,loop:gpSource==='builder'&&builder.loop};
   }
   gpSource='mine';

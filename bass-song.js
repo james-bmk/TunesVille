@@ -73,7 +73,7 @@ function bsKeyOf(label){const c=parseSongChord(label);return c?{key:c.pc,mode:c.
 // Play Along and the piano Accompaniment share it; `use` is what the calling page has chosen.
 // `store` names the record that keeps this source's chord lengths and tempo.
 function bsRead(id,use){
- const store=use.store||id;let title='',meter=4,bpm=80,raw=[],unreadable=[],crowded=[],key=null;
+ const store=use.store||id;let title='',meter=4,bpm=80,raw=[],unreadable=[],crowded=[],key=null,capo=0;
  if(id==='builder'){
   title=builder.title.trim()||bfT('Your progression','Vòng hợp âm của bạn');
   meter=builderMeter();bpm=builder.bpm;
@@ -89,13 +89,15 @@ function bsRead(id,use){
   title=song.title;meter=use.meter||song.beats;bpm=song.bpm;
   ({chords:raw,unreadable,crowded}=bsChartChords(song.chart,bsMeters.includes(meter)?meter:4,song.importKind!=='chorddata'));
   key=bsKeyOf(song.key);
+  // Guitar pages ask for the shapes; bass and piano read what a capo makes them sound.
+  if(!use.shapes)capo=loadSongCapo(song.id);
  }
  if(!bsMeters.includes(meter))meter=4;
  // A saved progression holds 32 chords at most but spells long ones out bar by bar. Past the limit, repeats
  // are joined back into one chord of the same total length, so no beat is lost.
  if(raw.length>bsMaxChords&&id.startsWith('song:progression-'))raw=raw.reduce((out,x)=>{const last=out.at(-1);if(last&&last.raw===x.raw&&last.section===x.section){last.beats+=x.beats;last.known=last.known&&x.known}else out.push({...x});return out},[]);
  const trimmed=raw.length>bsMaxChords;raw=raw.slice(0,bsMaxChords);
- const sig=bsHash(meter+'|'+raw.map(x=>x.raw+':'+x.beats).join(' ')),stored=bsStored(store),shift=use.transpose||0;
+ const sig=bsHash(meter+'|'+raw.map(x=>x.raw+':'+x.beats).join(' ')),stored=bsStored(store),shift=(use.transpose||0)+capo;
  let start=0;
  const chords=raw.map((x,i)=>{
   const label=transposeSongChord(x.raw,shift),edit=stored.sig===sig&&flOwn(stored.beats,String(i))?stored.beats[i]:null,edited=bsBeatChoices.includes(edit);
@@ -104,13 +106,13 @@ function bsRead(id,use){
  });
  const problem=crowded.length?bsCrowded(crowded,meter):unreadable.length?(chords.length||(id==='manual'&&String(use.chart).split(/[\s|\[\]]+/).some(x=>parseSongChord(x)))?bfT('Fix these chords first, so no timing is lost.','Hãy sửa các hợp âm này trước để không mất nhịp.'):bfT('There are no chords here yet.','Chưa có hợp âm nào.'))+'\n'+chordProblems(unreadable)
   :!chords.length?bfT('There are no chords here yet.','Chưa có hợp âm nào.'):'';
- return {id,store,title,meter,sig,record:stored.record,saved:stored.bpm,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(use.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
+ return {id,store,title,capo,meter,sig,record:stored.record,saved:stored.bpm,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(use.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
 }
 const bsData=()=>bsRead(bsS.id||bsPrefs.source,{transpose:bsS.transpose,meter:bsS.meter,bpm:bsS.bpm,chart:bsPrefs.chart,chartMeter:bsPrefs.meter,key:bsPrefs.key,minor:bsPrefs.minor});
 
 // ---------- Newer saves ----------
 // A play page shows chords and saved timing as they were when it was built. These tell whether either has changed since.
-const bsVersion=d=>JSON.stringify([d.id,d.sig,d.record,d.base,d.key,d.mode,!!d.problem]);
+const bsVersion=d=>JSON.stringify([d.id,d.sig,d.record,d.base,d.key,d.mode,!!d.problem,d.capo||0]);
 function bsSyncSource(id,prefs){if(id==='builder')builderStore.sync();else if(id==='manual')prefs.sync();else songbookSync();}
 
 // ---------- Groove and fill planning ----------
@@ -282,7 +284,8 @@ function bsRefresh(shown=bsSong){
  if(page!=='bassplay'||!shown)return false;
  const fresh=bsData();if(bsVersion(fresh)===bsVersion(shown))return false;
  const field=$('#bs-chart'),typed=field&&field.value.trim()!==bsPrefs.chart?field.value:null;
- bsStop();
+ // Stopping moves the selection to the start of the range, so it is put back while the chords are the same.
+ const sel=bsS.sel;bsStop();bsS.sel=sel;
  if(fresh.sig!==shown.sig){bsS.from=0;bsS.to=null;bsS.sel=0;}
  if(fresh.saved!==shown.saved)bsS.bpm=null;
  bsBuild();bsRender();if(typed!==null&&$('#bs-chart'))$('#bs-chart').value=typed;
@@ -519,7 +522,7 @@ function bsPage(){
   '<div class="bs-row"><span class="small">'+t('Transpose','Chuyển tông')+'</span><button type="button" id="bs-transpose-down" class="btn secondary" onclick="bsTranspose(-1)" aria-label="'+t('Transpose down','Giảm tông')+'">−</button><strong>'+(bsS.transpose>0?'+':'')+bsS.transpose+'</strong><button type="button" id="bs-transpose-up" class="btn secondary" onclick="bsTranspose(1)" aria-label="'+t('Transpose up','Tăng tông')+'">+</button></div>'+
   '<p class="small">'+t('A fill replaces the last beats before a different chord and always keeps the first beat. A chord that ends between beats gets no fill.','Fill thay các phách cuối trước khi đổi sang hợp âm khác và luôn giữ phách đầu. Hợp âm kết thúc giữa phách thì không có fill.')+'</p>');
  const lengths=fold('bs-timing',t('Beats per chord','Số phách mỗi hợp âm'),'<div class="bs-fields">'+timing+'</div><div class="bs-row"><button type="button" id="bs-reset" class="btn secondary" onclick="bsResetBeats()">'+t('Reset to the chart','Đặt lại theo bảng hợp âm')+'</button></div>');
- return '<div class="bs-content">'+head+'<section class="card bs-top">'+picker+typed+'<p class="small">'+bsEsc(data.title)+' · '+t('Key ','Tông ')+songNames[data.key]+(data.mode==='minor'?'m':'')+' · '+data.meter+' '+t('beats per bar','phách mỗi ô')+'</p>'+controls+'</section>'+
+ return '<div class="bs-content">'+head+'<section class="card bs-top">'+picker+typed+'<p class="small">'+bsEsc(data.title)+' · '+t('Key ','Tông ')+songNames[data.key]+(data.mode==='minor'?'m':'')+' · '+data.meter+' '+t('beats per bar','phách mỗi ô')+(data.capo?' · '+t('includes capo ','đã cộng capo ngăn ')+data.capo:'')+'</p>'+controls+'</section>'+
  (notes.length?'<div class="bs-notice" role="note">'+notes.map(n=>'<p class="small">'+n+'</p>').join('')+'</div>':'')+
  '<div class="bs-strip" role="group" aria-label="'+t('Chord progression','Vòng hợp âm')+'">'+strip+'</div>'+
  '<section class="card bs-stage" id="bsStage" data-n="'+segment+'">'+bsStage(segment)+'</section>'+transport+
