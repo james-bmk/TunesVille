@@ -2671,3 +2671,13 @@ test('piano settings sit above the keyboard, with keyboard shortcuts help below 
   assert.ok(at('id="pianoTempo"')<at('id="pianoScroll"')&&at('data-fold="piano-keys"')>at('id="pianoScroll"'),mode);
  }
 });
+
+test('the sidebar starts with a Home button too',()=>{
+ const {run,app}=boot();
+ for(const p of ['pianohub','gchords','today']){
+  run(`go('${p}')`);
+  const nav=app.innerHTML.match(/<nav class="nav"[^>]*>([^]*?)<\/nav>/)[1];
+  assert.match(nav,/^<button type="button" class="(on)?" onclick="go\('today'\)"[^>]*><svg[^]*?<span>Home<\/span><\/button><button/,p);
+  assert.equal(/^<button type="button" class="on"[^>]*aria-current="page"/.test(nav),p==='today',p);
+ }
+});
