@@ -57,6 +57,7 @@ Swipe sideways for more frets|Vuốt ngang để xem thêm ngăn đàn
 Root (square)|Nốt gốc (hình vuông)
 Shape notes (small number = playing order)|Nốt trong hình (số nhỏ = thứ tự đánh)
 Show|Hiện
+An inversion puts a different note of the chord at the bottom. The chord stays the same.|Thế đảo đặt một nốt khác của hợp âm ở dưới cùng. Hợp âm vẫn giữ nguyên.
 Note names|Tên nốt
 Fit the pattern|Vừa với mẫu đang chọn
 Scale degrees|Bậc âm giai

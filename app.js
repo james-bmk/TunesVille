@@ -83,14 +83,14 @@ function go(p,w){if(flOwn(retiredPages,p))p=retiredPages[p];if(!navs.some(n=>n[0
 function switchInst(i){if(!['guitar','bass'].includes(i))return;if(i===inst){if(page==='songs'&&songSelectedId&&!songEditing)setSongInstrument(i);return;}if(page==='piano')pianoReset();if(page==='songs'){stopSong();songVoicing=0;}if(currentPractice()>0){toast('Save or reset your practice session before switching instruments.');go('tools');return;}stopSequence();stopTuner();guidedStep=-1;guideComplete=false;inst=i;if(page==='songs')songInstrument=i;shapeString=Math.min(shapeString,tuning[inst].length-1);saveInstrument(i);useWorkspace(i);if(page==='lesson')page='course';earQ=null;earSelected=null;render();toast(cap(i)+' mode')}
 // What each tool does and how to use it, in at most three steps. Both languages are in the page; CSS shows one.
 const toolSteps={
- fretboard:[['Pick a key and a scale.','Chọn tông và âm giai.'],['Press Play shape.','Bấm Phát thế bấm.'],['Play the numbered notes on your instrument.','Đánh các nốt có số trên đàn của bạn.']],
- piano:[['Pick a scale or a chord.','Chọn âm giai hoặc hợp âm.'],['Press Play.','Bấm Phát.'],['Play the highlighted keys.','Đánh các phím được tô màu.']],
+ fretboard:[['Pick a key and a scale.','Chọn tông và âm giai.'],['Press Play shape.','Bấm Nghe hình âm giai.'],['Play the numbered notes on your instrument.','Đánh các nốt có số trên đàn của bạn.']],
+ piano:[['Pick a scale or a chord.','Chọn âm giai hoặc hợp âm.'],['Press Play.','Bấm Nghe.'],['Play the highlighted keys.','Đánh các phím được tô màu.']],
  gchords:[['Choose a chord.','Chọn hợp âm.'],['Place the numbered fingers.','Đặt các ngón theo số.'],['Strum and listen.','Quạt đàn và nghe.']],
  gaccompany:[['Choose a song or type chords.','Chọn bài hoặc gõ hợp âm.'],['Press Play.','Bấm Phát.'],['Strum or pluck along with the arrows.','Quạt hoặc gảy theo các mũi tên.']],
  caged:[['Choose a key.','Chọn tông.'],['Press Next: the same chord moves up the neck.','Bấm Sau: cùng hợp âm đó dịch lên cần đàn.'],['Each shape looks like an open C, A, G, E or D chord.','Mỗi hình giống hợp âm mở C, A, G, E hoặc D.']],
  bassplay:[['Choose a song.','Chọn bài.'],['Press Play.','Bấm Phát.'],['Follow the numbered frets.','Đánh theo số trên cần đàn.']],
  accompany:[['Choose a song or type chords.','Chọn bài hoặc gõ hợp âm.'],['Press Play.','Bấm Phát.'],['Copy what each hand does.','Làm theo từng tay.']],
- companion:[['Choose a chord.','Chọn hợp âm.'],['Press Play chord.','Bấm Nghe hợp âm.'],['Use the fingers shown.','Dùng đúng số ngón được ghi.']],
+ companion:[['Choose a chord.','Chọn hợp âm.'],['Press Play chord.','Bấm Phát hợp âm.'],['Use the fingers shown.','Dùng đúng số ngón được ghi.']],
  bassfill:[['Choose a chord change.','Chọn đoạn đổi hợp âm.'],['Press Listen.','Bấm Nghe.'],['Play the numbers; the last note lands on the next chord.','Đánh theo số; nốt cuối rơi vào hợp âm kế tiếp.']],
  builder:[['Pick a key.','Chọn tông.'],['Tap chords to build a loop.','Chạm hợp âm để tạo vòng.'],['Press Play.','Bấm Phát.']],
  theory:[['Pick a question or a topic.','Chọn câu hỏi hoặc chủ đề.'],['Listen to the example.','Nghe ví dụ.'],['Try it on your instrument.','Thử trên đàn của bạn.']],

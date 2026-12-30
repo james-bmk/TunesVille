@@ -267,10 +267,13 @@ h1{font-weight:650;letter-spacing:-.035em}
 .how-to li::before{content:counter(how) '. ';color:var(--accent);font-weight:700}
 html:not([lang=vi]) .how-to [lang=vi],html[lang=vi] .how-to [lang=en]{display:none}
 
+/* Short landscape keeps the instrument in view, as it does for the subtitle. */
+@media(orientation:landscape) and (max-height:500px) and (max-width:1100px){.main .how-to{display:none}}
+
 /* Fretboard label choices. */
 .fret-labels{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;color:var(--muted)}
 .fret-labels button{min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--text);font:inherit;cursor:pointer}
 .fret-labels button[aria-pressed=true]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:700}
 .fret-labels button[aria-pressed=true]::before{content:'✓ '}
 
-@media(max-width:600px){.piano-panel .piano-keyboard{min-width:calc(var(--white-count) * 36px)}}
+@media(max-width:600px){.piano-panel .piano-keyboard{min-width:calc(var(--white-count) * 33px)}}
