@@ -2651,3 +2651,14 @@ test('the octave label on pink piano keys is readable',()=>{
  for(const [file,selector] of [['style.css','.piano-root-key .piano-octave'],['companion.css','.cp-content .piano-key.cp-rh .piano-octave,.cp-content .piano-key.cp-moved .piano-octave'],['accompaniment.css','.pa-content .piano-key.pa-rh .piano-octave']])
   assert.ok(read(file).includes(selector+'{color:var(--key-ink)}'),file);
 });
+
+test('the phone bar has a Home button that returns to the problem list from any page',()=>{
+ const {run,app}=boot();
+ const bar=()=>app.innerHTML.slice(app.innerHTML.indexOf('class="mobilebar"'));
+ for(const p of ['basshub','piano','gchords','songs','theory','today']){
+  run(`go('${p}')`);
+  assert.match(bar(),/^class="mobilebar"[^>]*><button type="button" class="(on)?" onclick="go\('today'\)"[^>]*><svg[^]*?<span>Home<\/span><\/button>/,p);
+  assert.equal(/^[^]*?<button type="button" class="on"[^>]*go\('today'\)[^>]*aria-current="page"/.test(bar()),p==='today',p);
+ }
+ assert.equal(run("uiLang='vi',viTranslate('Home')"),'Trang chủ');
+});
