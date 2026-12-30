@@ -422,8 +422,11 @@ function gaJump(i){
  if(!Number.isInteger(i)||!gaSong?.chords[i])return;
  gaEndPreview();
  const playing=gaState==='playing';gaSilence();gaState='stopped';
- if(i<gaLine.from||i>gaLine.to){gaS.from=0;gaS.to=null;gaBuild();}
- gaS.sel=i;const start=gaLine.segments[i-gaLine.from].start;
+ const widen=i<gaLine.from||i>gaLine.to;
+ gaS.sel=i;
+ // Leaving the practice range renumbers the segments, so the whole page is drawn again.
+ if(widen){gaS.from=0;gaS.to=null;gaBuild();gaRender('[data-ga-chord="'+i+'"]');}
+ const start=gaLine.segments[i-gaLine.from].start;
  if(playing)gaStart(start,false);else{gaAt=0;gaShow(i-gaLine.from);gaButtons();}
 }
 
