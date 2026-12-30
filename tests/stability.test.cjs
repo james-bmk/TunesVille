@@ -2776,32 +2776,57 @@ test('a resize before app.js has loaded does not throw',()=>{
  }
  assert.ok(listeners.length>=3);for(const fn of listeners)fn();
 });
-test('accompaniment shows every chord with its shape at once, marking the one playing and the next',()=>{
+const gaParts=html=>({sheet:html.slice(html.indexOf('class="ga-sheet"'),html.indexOf('id="gaLyrics"')),words:html.slice(html.indexOf('id="gaLyrics"'),html.indexOf('id="gaStage"'))});
+test('accompaniment shows each chord shape once, then the whole song with its chords and words',()=>{
  const {run}=gaBoot();
- run("window.scrollTo=()=>{};gaOpen('city');gaOpen('song:city');gaBuild()");
- const html=run('gaccompanyPage()'),sheet=html.slice(html.indexOf('class="ga-sheet"'),html.indexOf('id="gaStage"'));
- const count=run('gaSong.chords.length');assert.ok(count>4);
- assert.equal((sheet.match(/data-ga-chord="/g)||[]).length,count);
- assert.equal((sheet.match(/class="gs-diagram"/g)||[]).length,count);
- assert.equal((sheet.match(/aria-current="true"/g)||[]).length,1);
- assert.equal((sheet.match(/ ga-next"/g)||[]).length,1);
+ run("window.scrollTo=()=>{};gaOpen('song:grace');gaBuild()");
+ const {sheet,words}=gaParts(run('gaccompanyPage()'));
+ const count=run('gaSong.chords.length'),shapes=run("new Set(gaShapes.chords.map((c,i)=>c.label+'|'+gaShapes.path[i]?.positions.join(','))).size");
+ assert.ok(shapes<count);
+ assert.equal((sheet.match(/data-ga-shape="/g)||[]).length,shapes);
+ assert.equal((sheet.match(/class="gs-diagram"/g)||[]).length,shapes);
+ // Every place in the song keeps its own chord button, in playing order, beside the words.
+ assert.deepEqual([...words.matchAll(/data-ga-chord="(\d+)"/g)].map(m=>Number(m[1])),[...Array(count).keys()]);
+ assert.match(words,/Amazing/);
+ for(const part of [sheet,words]){
+  assert.equal((part.match(/aria-current="true"/g)||[]).length,1);
+  assert.equal((part.match(/ ga-next"/g)||[]).length,1);
+ }
  assert.doesNotMatch(run('gaStage(0)'),/gs-diagram/);
+});
+test('accompaniment lists typed chords without words and escapes the words of a saved song',()=>{
+ const {run}=gaBoot();
+ run("window.scrollTo=()=>{};gaOpen('manual');gaPrefs.chart='| C | G | C | G |';gaBuild()");
+ let parts=gaParts(run('gaccompanyPage()'));
+ assert.equal((parts.sheet.match(/data-ga-shape="/g)||[]).length,2);
+ assert.equal((parts.words.match(/data-ga-chord="/g)||[]).length,4);
+ run("userSongs.push({id:'x',title:'X',artist:'',key:'C',bpm:80,beats:4,chart:'# <b>V</b>\\n[C]<img src=x onerror=1> words [G]more'});gaOpen('song:x');gaBuild()");
+ parts=gaParts(run('gaccompanyPage()'));
+ assert.doesNotMatch(parts.words,/<img|<b>V/);
+ assert.match(parts.words,/&lt;img/);
+});
+test('tapping a chord card goes to its next place in the song, inside the practice range',()=>{
+ const {run}=gaBoot();
+ run("window.scrollTo=()=>{};gaOpen('manual');gaPrefs.chart='| C | G | C | G | C |';page='gaccompany';gaBuild();gaccompanyPage()");
+ run('var jumped=[];gaJump=i=>{jumped.push(i);gaS.sel=i}');
+ run('gaJumpCard(1);gaS.sel=2;gaJumpCard(1);gaS.sel=4;gaJumpCard(1);gaS.from=2;gaS.to=4;gaBuild();gaS.sel=4;gaJumpCard(1)');
+ assert.equal(run("jumped.join()"),'1,3,1,3');
 });
 // Just enough of the page to see what Guitar Accompaniment patches and what it redraws.
 function gaDom(t){
- const view={},cards=[],stage={dataset:{},innerHTML:''},other={textContent:'',focus(){}};let page='';
+ const view={},cards=[],shapes=[],stage={dataset:{},innerHTML:''},other={textContent:'',focus(){}};let page='';
  Object.defineProperty(view,'innerHTML',{get:()=>page,set(html){
-  page=html;cards.length=0;
-  for(const [,cls,i,current] of html.matchAll(/<button type="button" class="(gp-chord[^"]*)" data-ga-chord="(\d+)"( aria-current="true")?/g)){
+  page=html;cards.length=0;shapes.length=0;
+  for(const [,cls,kind,i,current] of html.matchAll(/<button type="button" class="((?:gp-chord|song-chord-chip)[^"]*)" data-ga-(chord|shape)="(\d+)"( aria-current="true")?/g)){
    const classes=new Set(cls.split(' ')),attrs=current?{'aria-current':'true'}:{};
-   cards.push({classes,attrs,dataset:{gaChord:i},classList:{toggle:(c,on)=>{classes[on?'add':'delete'](c)},add:c=>classes.add(c),remove:c=>classes.delete(c)},setAttribute:(k,v)=>{attrs[k]=v},removeAttribute:k=>{delete attrs[k]},scrollIntoView(){}});
+   (kind==='chord'?cards:shapes).push({classes,attrs,dataset:kind==='chord'?{gaChord:i}:{gaShape:i},classList:{toggle:(c,on)=>{classes[on?'add':'delete'](c)},add:c=>classes.add(c),remove:c=>classes.delete(c)},setAttribute:(k,v)=>{attrs[k]=v},removeAttribute:k=>{delete attrs[k]},scrollIntoView(){}});
   }
   const m=/id="gaStage" data-n="(\d+)">([\s\S]*)<\/section><div class="bs-bar">/.exec(html);stage.dataset.n=m[1];stage.innerHTML=m[2];
  }});
  t.ctx.document.querySelector=s=>s==='#view'?view:s==='#gaStage'?stage:s==='#app'?t.app:['#ga-play','#ga-stop','#gaStatus'].includes(s)?other:null;
- t.ctx.document.querySelectorAll=s=>s==='[data-ga-chord]'?cards:[];
+ t.ctx.document.querySelectorAll=s=>s==='[data-ga-chord]'?cards:s==='[data-ga-shape]'?shapes:[];
  const marked=c=>cards.map((x,i)=>x.classes.has(c)?i:-1).filter(i=>i>=0);
- return {view,stage,seen:()=>({active:marked('active'),next:marked('ga-next'),outside:marked('bs-outside'),current:cards.map((x,i)=>x.attrs['aria-current']?i:-1).filter(i=>i>=0),grid:/<p class="small">([A-G][^ <]*) · /.exec(stage.innerHTML)?.[1]})};
+ return {view,stage,shapes:()=>{const of=c=>shapes.map((x,i)=>x.classes.has(c)?i:-1).filter(i=>i>=0);return {active:of('active'),next:of('ga-next'),outside:of('bs-outside')}},seen:()=>({active:marked('active'),next:marked('ga-next'),outside:marked('bs-outside'),current:cards.map((x,i)=>x.attrs['aria-current']?i:-1).filter(i=>i>=0),grid:/<p class="small">([A-G][^ <]*) · /.exec(stage.innerHTML)?.[1]})};
 }
 for(const playing of [false,true])test(`accompaniment: tapping a chord outside the practice range redraws cards and rhythm grid while ${playing?'playing':'stopped'}`,()=>{
  // Each target is tried from a range that starts on the same segment number as the target lands on, and one that does not.
@@ -2815,10 +2840,31 @@ for(const playing of [false,true])test(`accompaniment: tapping a chord outside t
   const what=`range ${from}-${to}, tap ${target}`,label=['C','G','Am','F'][target];
   assert.deepEqual(dom.seen(),{active:[target],next:[next],outside:[],current:[target],grid:label},what);
   assert.equal(t.run('gaState'),playing?'playing':'stopped',what);
+  assert.deepEqual(dom.shapes(),{active:[target],next:[next],outside:[]},what);
   assert.equal(t.run('gaS.from+"/"+gaS.to'),'0/null',what);
   // What plays is what is drawn: the run starts on the tapped chord, with the shape on its card.
   if(playing)assert.equal(t.run('gaLine.segments[gaSegmentAt(gaRun.at)].chord'),target,what);
   assert.equal(t.run(`gaShapes.chords[${target}].label`),label,what);
   assert.ok(dom.view.innerHTML.includes(t.run(`gsDiagram(gaShapes.chords[${target}],gaShapes.path[${target}])`)),what);
  }
+});
+for(const playing of [false,true])test(`tapping one chord card again and again walks through its places, then wraps, while ${playing?'playing':'stopped'}`,()=>{
+ const t=gaBoot(),dom=gaDom(t);gaFakeAudio(t.run);
+ t.run("window.scrollTo=()=>{};toast=()=>{};gaOpen('manual');gaPrefs.chart='| C | G | C | G | C |';gaPrefs.countIn=false;page='gaccompany';gaRender()");
+ if(playing)t.run('gaStart()');
+ const tap=()=>{t.run('gaJumpCard(0)');return t.run('gaS.sel')};
+ assert.deepEqual([tap(),tap(),tap(),tap()],[2,4,0,2]);
+ assert.equal(t.run('gaState'),playing?'playing':'stopped');
+ assert.deepEqual(dom.seen().active,[2]);
+ // Inside a practice range only its places are visited.
+ t.run("gaStop();gaSection('from',1);gaSection('to',4)");if(playing)t.run('gaStart()');
+ assert.deepEqual([tap(),tap(),tap()],[2,4,2]);
+});
+test('power chords keep the written names in the words sheet and on separate cards',()=>{
+ const {run}=gaBoot();
+ run("window.scrollTo=()=>{};gaOpen('manual');gaPrefs.chart='| C | Cm | C5 | C |';gaPrefs.pattern=Object.keys(gaPatterns).find(k=>gaPatterns[k].power);gaPrefs.power=true;gaBuild()");
+ const {sheet,words}=gaParts(run('gaccompanyPage()'));
+ const names=(html,re)=>[...html.matchAll(re)].map(m=>m[1]);
+ assert.deepEqual(names(words,/data-ga-chord="\d+"[^>]*>([^<]*)</g),['C → C5','Cm → C5','C5','C → C5']);
+ assert.deepEqual(names(sheet,/<b>([^<]*)<\/b>/g),['C → C5','Cm → C5','C5']);
 });

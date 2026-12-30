@@ -285,7 +285,8 @@ function gaLeave(){const sel=gaS.sel;gaStop();gaS.sel=sel;gaS.fresh=true;}
 function gaToggle(){
  if(gaState==='playing'){gaPause();return;}
  gaStart(gaState==='paused'?gaAt:gaLine.segments[Math.max(0,gaS.sel-gaLine.from)]?.start||0);
- $('.ga-sheet .active')?.scrollIntoView?.({block:'nearest'});
+ // Cards and words are brought to the top once; after that only the words box scrolls.
+ $('.ga-sheet')?.scrollIntoView?.({block:'start'});
 }
 // A preview still sounding belongs to the chord and shape shown when it started.
 function gaEndPreview(){
@@ -465,18 +466,71 @@ function gaStage(n){
   notes.map(x=>'<p class="small">'+escapeHTML(x)+'</p>').join('')+
   (v?'<div class="bs-row"><button type="button" class="btn ghost" onclick="gaHearChord()">'+gsT('Hear this chord','Nghe hợp âm này')+'</button></div>':'');
 }
+// Each different chord shape once, in the order it first appears. `of[i]` is the card that shows chord i.
+let gaCards={of:[],list:[]};
+function gaGroupCards(){
+ const found=new Map(),of=[],list=[];
+ gaShapes.chords.forEach((c,i)=>{
+  // The written chord is part of the key, so C and Cm stay apart even when both are played as C5.
+  const key=gaSong.chords[i].label+'|'+c.label+'|'+(gaShapes.path[i]?.positions.join(',')??'');
+  if(!found.has(key)){found.set(key,list.length);list.push([]);}
+  of[i]=found.get(key);list[of[i]].push(i);
+ });
+ return {of,list};
+}
+// The written name, followed by what is played instead when power chords replace it.
+const gaName=i=>gaSong.chords[i].label+(gaShapes.chords[i]!==gaSong.chords[i].c?' → '+gaShapes.chords[i].label:'');
+// A card stands for several places in the song: go to the one after this, inside the practice range if it can,
+// and back to the first after the last.
+function gaJumpCard(k){
+ const places=gaCards.list[k];if(!places||!gaLine)return;
+ const inside=places.filter(i=>i>=gaLine.from&&i<=gaLine.to);
+ gaJump(inside.find(i=>i>gaS.sel)??inside[0]??places[0]);
+}
+// The song's words with its chords above them. Chords without words (typed, or from a progression) are listed
+// by section. The chips are numbered in the same order as the chords that play.
+function gaWordsSheet(chip){
+ const chords=gaSong.chords,song=gaSong.id.startsWith('song:')?songAll().find(s=>'song:'+s.id===gaSong.id):null,parsed=song?parseSongChart(song.chart):null;
+ const title=name=>name?'<h3>'+escapeHTML(name)+'</h3>':'';
+ // A long saved progression joins repeated chords, so its chart no longer lines up one to one.
+ if(!parsed||(gaSong.trimmed?parsed.count<chords.length:parsed.count!==chords.length)){
+  const groups=[];chords.forEach((x,i)=>{if(!groups.length||groups.at(-1).name!==x.section)groups.push({name:x.section,items:[]});groups.at(-1).items.push(i);});
+  return groups.map(g=>'<section class="song-section">'+title(g.name)+'<div class="ga-run">'+g.items.map(chip).join('')+'</div></section>').join('');
+ }
+ const show=t=>t.index<chords.length?chip(t.index):'<span class="song-plain-text">'+escapeHTML(t.raw)+'</span>';
+ return parsed.sections.map(section=>'<section class="song-section">'+title(section.name)+section.lines.map(line=>{
+  if(line.kind==='bars')return '<div class="song-bar-line">'+line.bars.map(bar=>'<div class="song-bar">'+bar.map(show).join('')+'</div>').join('')+'</div>';
+  let html='';
+  for(let a=0;a<line.tokens.length;a++){
+   const t=line.tokens[a];
+   if(t.type!=='chord'){html+='<span class="song-plain-text">'+escapeHTML(t.text)+'</span>';continue;}
+   const words=line.tokens[a+1]?.type==='text'?line.tokens[++a].text:'';
+   html+='<span class="song-lyric-pair">'+show(t)+'<span>'+escapeHTML(words)+'</span></span>';
+  }
+  return '<div class="song-lyric-row">'+html+'</div>';
+ }).join('')+'</section>').join('');
+}
+// Keeps the current chord in view inside the words box, without moving the page.
+function gaFollow(el){
+ const box=$('#gaLyrics');if(!box||!el.getBoundingClientRect)return;
+ const at=el.getBoundingClientRect(),view=box.getBoundingClientRect();
+ if(at.top<view.top||at.bottom>view.bottom-40)box.scrollTop+=at.top-view.top-view.height/4;
+}
 function gaShow(n){
  if(page!=='gaccompany'||!gaLine?.segments[n])return;
  const chord=gaLine.segments[n].chord;gaS.sel=chord;
  const stage=$('#gaStage');if(!stage||(n===gaShown&&stage.dataset?.n===String(n)))return;
  gaShown=n;gaLit='';stage.innerHTML=gaStage(n);if(stage.dataset)stage.dataset.n=String(n);
  const next=gaLine.segments[n].next;
+ const mark=(el,on,following)=>{
+  el.classList.toggle('active',on);el.classList.toggle('ga-next',following&&!on);
+  if(on)el.setAttribute('aria-current','true');else el.removeAttribute('aria-current');
+ };
+ document.querySelectorAll('[data-ga-shape]').forEach(el=>{const k=Number(el.dataset.gaShape);mark(el,k===gaCards.of[chord],k===gaCards.of[next]);});
  document.querySelectorAll('[data-ga-chord]').forEach(el=>{
-  const i=Number(el.dataset.gaChord),on=i===chord;el.classList.toggle('active',on);el.classList.toggle('ga-next',i===next&&!on);
-  if(!on){el.removeAttribute('aria-current');return;}
-  el.setAttribute('aria-current','true');
+  const i=Number(el.dataset.gaChord);mark(el,i===chord,i===next);
   // A long song scrolls by itself, so the player never has to reach for the screen.
-  if(gaState==='playing')el.scrollIntoView?.({block:'nearest'});
+  if(i===chord)gaFollow(el);
  });
 }
 function gaButtons(){
@@ -488,6 +542,7 @@ function gaRender(focus){
  if(page!=='gaccompany')return;
  const view=$('#view');if(!view)return;
  const y=window.scrollY;view.innerHTML=gaccompanyPage();window.scrollTo(0,y);gaButtons();
+ const sounding=$('.ga-lyrics .active');if(sounding)gaFollow(sounding);
  if(focus)$(focus)?.focus({preventScroll:true});
 }
 const gaField=(id,label,change,options)=>'<div class="field"><label for="ga-'+id+'">'+label+'</label><select id="ga-'+id+'" onchange="'+change+'">'+options+'</select></div>';
@@ -519,10 +574,16 @@ function gaccompanyPage(){
  if(data.problem)return '<div class="ga-content">'+head+'<section class="card">'+picker+typed+'<p class="bfg-warning" role="status">'+escapeHTML(data.problem)+'</p></section></div>';
  const line=gaLine,n=Math.max(0,Math.min(line.segments.length-1,gaState==='stopped'?gaS.sel-line.from:gaSegmentAt(gaAt))),pattern=gaPatterns[gaPrefs.pattern];
  const now=line.segments[n];
- const sheet=chords.map((x,i)=>{
-  const shown=gaShapes.chords[i],v=gaShapes.path[i],on=i===now.chord,outside=i<line.from||i>line.to;
-  return '<button type="button" class="gp-chord'+(on?' active':'')+(i===now.next&&!on?' ga-next':'')+(outside?' bs-outside':'')+'" data-ga-chord="'+i+'"'+(on?' aria-current="true"':'')+' onclick="gaJump('+i+')"><span class="gp-chord-head"><b>'+(i+1)+'. '+escapeHTML(x.label+(shown!==x.c?' → '+shown.label:''))+'</b><small>'+x.beats+(x.known?'':'?')+' '+t(x.beats===1?'beat':'beats','phách')+(v?' · '+escapeHTML(gpPositionName(v)):'')+'</small></span>'+(v?gsDiagram(shown,v):'<span class="small">'+t('No playable shape.','Không có thế bấm được.')+'</span>')+'</button>';
+ gaCards=gaGroupCards();
+ const out=i=>i<line.from||i>line.to;
+ const state=(on,following,outside)=>(on?' active':'')+(following&&!on?' ga-next':'')+(outside?' bs-outside':'');
+ const current=on=>on?' aria-current="true"':'';
+ const sheet=gaCards.list.map((places,k)=>{
+  const i=places[0],x=chords[i],shown=gaShapes.chords[i],v=gaShapes.path[i],on=k===gaCards.of[now.chord];
+  return '<button type="button" class="gp-chord'+state(on,k===gaCards.of[now.next],places.every(out))+'" data-ga-shape="'+k+'"'+current(on)+' onclick="gaJumpCard('+k+')"><span class="gp-chord-head"><b>'+escapeHTML(gaName(i))+'</b><small>'+(v?escapeHTML(gpPositionName(v)):'')+'</small></span>'+(v?gsDiagram(shown,v):'<span class="small">'+t('No playable shape.','Không có thế bấm được.')+'</span>')+'</button>';
  }).join('');
+ const chip=i=>{const on=i===now.chord;return '<button type="button" class="song-chord-chip'+state(on,i===now.next,out(i))+'" data-ga-chord="'+i+'"'+current(on)+' onclick="gaJump('+i+')">'+escapeHTML(gaName(i))+'</button>';};
+ const words=gaWordsSheet(chip);
  const controls='<div class="ga-controls">'+picker+gaField('pattern',t('Style and pattern','Phong cách và kiểu đệm'),"gaSet('pattern',this.value)",gaPatternOptions())+'<div class="field ga-bpm"><label for="ga-bpm">BPM</label><input id="ga-bpm" type="number" min="30" max="240" value="'+data.bpm+'" onchange="gaSet(\'bpm\',this.value)"></div></div>'+
   '<p class="small ga-how">'+t(...pattern.how)+'</p>'+(pattern.power?gaCheck('power',t('Play power chords (root and 5th, no 3rd)','Đánh power chord (gốc và quãng 5, bỏ quãng 3)')):'');
  const transport='<div class="bs-bar"><button type="button" id="ga-play" class="btn" onclick="gaToggle()">'+t('Play','Phát')+'</button><button type="button" id="ga-stop" class="btn secondary" onclick="gaStop()"'+(gaState==='stopped'&&gaPreview===null?' disabled':'')+'>'+t('Stop','Dừng')+'</button><p id="gaStatus" class="small" role="status">'+(gaState==='paused'?t('Paused.','Đã tạm dừng.'):t('Ready.','Sẵn sàng.'))+'</p></div>';
@@ -549,7 +610,8 @@ function gaccompanyPage(){
  const timing=fold('ga-timing',t('Beats per chord','Số phách mỗi hợp âm'),'<p class="small">'+t('For songs and your progression, chord lengths and tempo are shared with bass Play Along and piano Accompaniment.','Với bài hát và vòng của bạn, độ dài hợp âm và tốc độ dùng chung với đệm bass và đệm piano.')+'</p><div class="bs-fields">'+chords.map((x,i)=>'<div>'+gaField('beats-'+i,(i+1)+'. '+escapeHTML(x.label)+(x.known?'':' ?'),'gaSetBeats('+i+',this.value)',opts([...new Set([...bsBeatChoices,x.beats])].sort((a,b)=>a-b).map(v=>[v,v+' '+t('beats','phách')]),x.beats))+'</div>').join('')+'</div>'+(chords.some(x=>x.edited)?'<div class="bs-row"><button type="button" id="ga-reset" class="btn ghost" onclick="gaResetBeats()">'+t('Reset these lengths','Đặt lại độ dài')+'</button></div>':''));
  const info=id==='manual'||id==='picked'?'':escapeHTML(data.title)+' · '+t('Key ','Tông ')+songNames[data.key]+(data.mode==='minor'?'m':'')+' · ';
  return '<div class="ga-content">'+head+'<section class="card ga-top">'+controls+typed+'</section>'+
-  '<div class="ga-sheet" role="group" aria-label="'+t('Chord progression','Vòng hợp âm')+'">'+sheet+'</div>'+
+  '<div class="ga-sheet" role="group" aria-label="'+t('Chords in this song','Các hợp âm trong bài')+'">'+sheet+'</div>'+
+  '<section class="card ga-lyrics" id="gaLyrics" tabindex="0" aria-label="'+t('Song with its chords','Bài hát kèm hợp âm')+'">'+words+'</section>'+
   '<section class="card ga-stage" id="gaStage" data-n="'+n+'">'+gaStage(n)+'</section>'+transport+
   (notes.length?'<div class="bs-notice" role="note">'+notes.map(x=>'<p class="small">'+x+'</p>').join('')+'</div>':'')+
   '<section class="card ga-more"><p class="small">'+info+data.meter+' '+t('beats per bar','phách mỗi ô')+'</p>'+about+edit+settings+timing+'</section></div>';
