@@ -2720,3 +2720,59 @@ test('smooth changes shows every chord of the progression with its diagram at on
  assert.equal((sheet.match(/class="gs-diagram"/g)||[]).length,5);
  assert.equal((sheet.match(/aria-pressed="true"/g)||[]).length,1);
 });
+// A small cascade for class selectors, enough to know what colour a fretboard note is painted.
+// Rules inside @media and rules with states or attributes are left out: they do not paint a resting note.
+function fretStyles(theme){
+ const index=fs.readFileSync(path.join(root,'index.html'),'utf8'),rules=[],vars={};
+ for(const [,file] of index.matchAll(/<link rel="stylesheet" href="([^"?]+)/g)){
+  const css=fs.readFileSync(path.join(root,file),'utf8').replace(/\/\*[\s\S]*?\*\//g,'').replace(/@[^{}]+\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g,'');
+  for(const [,list,body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))for(const selector of list.split(',').map(s=>s.trim())){
+   if(selector===':root'||selector===`:root[data-theme=${theme}]`)for(const [,k,v] of body.matchAll(/(--[\w-]+):([^;]+)/g))vars[k]=v.trim();
+   else rules.push({selector,body,order:rules.length});
+  }
+ }
+ const compound=/^(\*|(?:\.[\w-]+|:not\(\.[\w-]+\))+)$/;
+ const fits=(part,classes)=>part==='*'||[...part.matchAll(/(:not\()?\.([\w-]+)\)?/g)].every(([,not,c])=>classes.includes(c)!==!!not);
+ const matches=(parts,chain)=>{if(!fits(parts.at(-1),chain.at(-1)))return false;let i=chain.length-2;for(let p=parts.length-2;p>=0;p--,i--){while(i>=0&&!fits(parts[p],chain[i]))i--;if(i<0)return false}return true};
+ const usable=rules.map(r=>({...r,parts:r.selector.split(/\s+/)})).filter(r=>r.parts.every(p=>compound.test(p))).map(r=>({...r,weight:(r.selector.match(/\.[\w-]+/g)||[]).length}));
+ const value=v=>{const m=/^var\((--[\w-]+)\)/.exec(v);if(m)return value(vars[m[1]]);const hex=/^#([0-9a-f]{6}|[0-9a-f]{3})\b/i.exec(v);return hex?'#'+(hex[1].length===3?[...hex[1]].map(c=>c+c).join(''):hex[1]):v};
+ const declared=(chain,name)=>{let found;for(const r of usable.filter(r=>matches(r.parts,chain)).sort((a,b)=>a.weight-b.weight||a.order-b.order))for(const d of r.body.split(';')){const i=d.indexOf(':'),k=d.slice(0,i).trim();if(k===name||name==='background'&&k==='background-color')found=d.slice(i+1).trim()}return found};
+ return {value,declared,vars};
+}
+const contrast=(a,b)=>{const lum=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);return (Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05)};
+for(const theme of ['violet','rose','forest','amber'])test(`fretboard notes keep their role colour and 4.5:1 text in the ${theme} theme`,()=>{
+ const {value,declared,vars}=fretStyles(theme);
+ const paint=(page,fret,inner)=>{
+  const chain=[['app'],[page],['bf-neck'],['bf-fret',...fret],[inner]],bg=value(declared(chain,'background'));
+  const color=el=>{const own=declared(el,'color');return own&&own!=='inherit'?value(own):el.length>1?color(el.slice(0,-1)):value(vars['--txt'])};
+  return {bg,texts:[color(chain),...['strong','small'].map(()=>color([...chain,[]]))]};
+ };
+ // Role, then the fill it must have. The editor marks notes without .on; the guides and Play Along add it.
+ const roles=[['root','--accent'],['chord','--mint'],['scale','--scale'],['passing',null]];
+ for(const on of [[],['on']])for(const [role,fill] of roles){
+  const got=paint('bfe-work',[...on,role],'bf-dot'),what=`${theme} ${role} ${on}`;
+  assert.equal(got.bg,fill?value(vars[fill]):'#c9cede',what);
+  for(const text of got.texts)assert.ok(contrast(text,got.bg)>=4.5,`${what}: ${text} on ${got.bg}`);
+ }
+ for(const [page,cls] of [['bs-neck',['on','chord','bf-target']],['bfg-page',['on','chord','bfg-target']],['bfg-example',['on','root','bfg-sample-target']]]){
+  const got=paint(page,cls,'bf-dot');assert.equal(got.bg,value(vars['--warn']),theme+' target '+page);
+  for(const text of got.texts)assert.ok(contrast(text,got.bg)>=4.5,theme+' target '+page);
+ }
+ // A target ring with no note of its own stays in the warning colour.
+ const ring=paint('bs-neck',['bs-target'],'bs-ring');
+ for(const text of ring.texts){assert.equal(text,value(vars['--warn']),theme+' ring');assert.ok(contrast(text,value(vars['--card']))>=4.5,theme+' ring')}
+ // Only unused frets are dimmed, and their names stay readable.
+ for(const page of ['bfg-page','bfg-example']){
+  const got=paint(page,[],'bf-ghost');assert.equal(got.texts[0],value(vars['--muted']),theme+' ghost');assert.ok(contrast(got.texts[0],got.bg)>=4.5,theme+' ghost');
+ }
+});
+test('a resize before app.js has loaded does not throw',()=>{
+ const listeners=[];
+ const ctx=vm.createContext({console,window:{innerWidth:390,addEventListener:(type,fn)=>{if(type==='resize')listeners.push(fn)}},document:{querySelector:()=>null,querySelectorAll:()=>[],addEventListener(){},getElementById(){return null}},localStorage:{getItem:()=>null,setItem(){}},setTimeout,clearTimeout,structuredClone,URL});
+ const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
+ for(const [,file] of index.matchAll(/<script src="([^"?]+)/g)){
+  if(file==='app.js')break;
+  vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),ctx,{filename:file});
+ }
+ assert.ok(listeners.length>=3);for(const fn of listeners)fn();
+});

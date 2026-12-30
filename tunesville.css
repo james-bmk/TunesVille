@@ -333,7 +333,8 @@ html:not([lang=vi]) .how-to [lang=vi],html[lang=vi] .how-to [lang=en]{display:no
 .app input[type=checkbox]{accent-color:var(--accent);width:18px;height:18px}
 .app .ui-language button{min-height:34px}
 .app .help-item .help-art{color:var(--accent)}
-.app .bf-neck .bf-fret:not(.on),.app .bf-neck .bf-fret:not(.on) *{color:var(--muted);opacity:1}
+/* Only the ghost names of unused frets are dimmed: the Custom Editor paints its notes without .on. */
+.app .bf-neck .bf-ghost{color:var(--muted);opacity:1}
 @media(max-width:600px){.app .cp-chips,.app .gs-chips,.app .cp-tabs,.app .gs-tabs{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none;mask-image:none}}
 
 /* Smooth changes: the whole progression at once. */
