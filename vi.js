@@ -49,7 +49,7 @@ Chord Companion|Hợp âm
 Color theme|Màu giao diện
 Violet|Tím
 Rose|Hồng
-Forest|Xanh lá
+Teal|Xanh ngọc
 Amber|Hổ phách
 CAGED|CAGED
 Chord shapes, fingerings and smooth changes.|Thế bấm, ngón tay và chuyển hợp âm mượt.
