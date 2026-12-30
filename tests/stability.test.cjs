@@ -2469,6 +2469,53 @@ test('labels: bass positions say "fret", one-item steppers are hidden and counts
  assert.doesNotMatch(run('songDetailPage()'),/Previous chord/);
 });
 
+// ---------- Phase 5A: simpler fretboard, keyboard and tool pages ----------
+test('fretboard: opens on one shape, and names, degrees and play order are chosen separately',()=>{
+ const {run}=boot();
+ assert.equal(run('[fretView,display,fretOrder].join()'),'shape,notes,true');
+ let html=run('page="fretboard",fretPage()');assert.match(html,/order-badge/);assert.match(html,/Full neck/);assert.doesNotMatch(html,/fret-term/);
+ run("setFret('degrees',true)");assert.equal(run('display'),'both');assert.match(run('fretPage()'),/fret-term/);
+ run("setFret('names',false)");assert.equal(run('display'),'degrees');
+ run("setFret('degrees',false)");assert.equal(run('display'),'dots');
+ run("setFret('order',false);setFret('names',true)");assert.equal(run('display'),'notes');assert.doesNotMatch(run('fretPage()'),/order-badge/);
+ // The full neck and every shape algorithm are unchanged.
+ run("setFret('view','full')");assert.equal((run('fretboardHTML()').match(/class="shape-cell/g)||[]).length,21*run('tuning[inst].length'));
+ const saved=new Map([['fretlab-session-v1','{"v":1,"pages":{"fretboard":{"view":"full","labels":"both","order":false}}}']]);
+ assert.equal(boot({},saved).run('[fretView,display,fretOrder].join()'),'full,both,false');
+});
+test('piano: a phone keyboard holds the whole pattern in every key, and a chosen span still applies',()=>{
+ const {run,ctx}=boot();ctx.window.innerWidth=360;
+ for(let pc=0;pc<12;pc++)for(const mode of ['scale','chord']){
+  run(`pianoMode=${JSON.stringify(mode)};pianoScale='Major';pianoQuality='maj7';pianoRoot=${60+pc};pianoInversion=0;pianoKeepRange()`);
+  const [low,high]=run('pianoSpan()'),path=run('pianoPath()');
+  assert.ok(path.every(m=>m>=low&&m<=high),mode+pc);assert.ok(high-low<=16,mode+pc+' stays about an octave');
+  assert.ok(!run(`pianoBlack.has(pianoPC(${low}))||pianoBlack.has(pianoPC(${high}))`),'ends on white keys');
+ }
+ run('pianoSetRange(3)');assert.equal(run('pianoSpan().join()'),run('[pianoStart,pianoStart+36].join()'));
+ run('pianoSetRange(0)');assert.equal(run('pianoFits()'),true);
+ ctx.window.innerWidth=1366;assert.equal(run('pianoFits()'),false);
+});
+test('tool pages: at most three how-to steps in both languages under each title',()=>{
+ const {run}=boot();
+ for(const name of run('Object.keys(toolSteps)')){
+  const steps=run(`toolSteps[${JSON.stringify(name)}]`);
+  assert.ok(steps.length>=1&&steps.length<=3,name);
+  assert.ok(steps.every(([en,vi])=>en&&vi&&en!==vi&&en.length<=70),name);
+  assert.match(run(`page=${JSON.stringify(name)};heading('','Title','Long description')`),/<ol class="how-to">.*lang="en".*lang="vi"/,name);
+ }
+ assert.match(run("page='guitarhub';heading('','Guitar','Lead')"),/<p>Lead<\/p>/);
+});
+test('progressions: tempo and loop stay in view and the other sound settings are folded',()=>{
+ const {run}=boot();run('builderAdd(0)');const html=run('builderPage()'),fold=html.indexOf('data-fold="builder-timing"');
+ assert.ok(html.indexOf('id="builderBpm"')<fold);
+ for(const id of ['builderMeter','builderInstrument','builderBeats'])assert.ok(html.indexOf('id="'+id+'"')>fold,id);
+});
+test('guitar accompaniment redraws in the chosen language and stops first',()=>{
+ const {run,ctx}=boot();ctx.document.documentElement={};ctx.document.getElementById=()=>null;
+ run("page='gaccompany';globalThis.calls=[];gaStop=()=>calls.push('stop');render=()=>calls.push('render');viApply=()=>{};setUiLanguage('vi')");
+ assert.equal(run('calls.join()'),'stop,render');
+});
+
 // ---------- Phase 5A review fixes ----------
 test('chord input: bare symbols beside bracketed ones are read or reported, never dropped',()=>{
  const {run}=boot();
@@ -2538,4 +2585,34 @@ test('navigation: Forward reopens the right song editor from saved text only',()
  // A reload stays in the editor; a deleted song falls back to the list.
  assert.equal(navBoot({'fretlab-songbook-v1':JSON.stringify([song])},'#/guitar/songs/my-1/edit').run('[songEditing,songEditId].join()'),'true,my-1');
  const gone=navBoot({},'#/guitar/songs/my-1/edit');assert.equal(gone.run('[page,songEditing,songSelectedId].join()'),'songs,false,');assert.equal(gone.hash(),'#/guitar/songs');
+});
+test('piano: an enabled octave button always moves the keyboard and a disabled one cannot, on phone and desktop',()=>{
+ const {run,ctx}=boot();
+ for(const width of [360,1366]){
+  ctx.window.innerWidth=width;
+  const stuck=run(`(()=>{const bad=[];pianoRender=()=>{};pianoStop=()=>{};
+   const state=()=>[pianoSpan().join(),pianoRoot].join();
+   for(const mode of ['scale','chord'])for(const quality of Object.keys(songQualities))for(let inversion=0;inversion<(mode==='chord'?songQualities[quality].ints.length:1);inversion++)
+   for(let root=24;root<108;root++)for(const v of [-1,1]){
+    pianoMode=mode;pianoScale='Major';pianoQuality=quality;pianoInversion=inversion;pianoRoot=root;pianoStart=48;pianoKeepRange();
+    const before=state(),can=pianoCanShift(v);pianoShift(v);
+    if(can===(before===state()))bad.push([mode,quality,inversion,root,v,can].join(' '));
+   }return bad.slice(0,5)})()`);
+  assert.equal(stuck.join(';'),'',String(width));
+ }
+ // C2 is the lowest octave: the lower button is off there.
+ ctx.window.innerWidth=360;run("pianoMode='scale';pianoRoot=24;pianoStart=24;pianoKeepRange()");
+ assert.match(run('pianoPage()'),/aria-label="Show lower octave" disabled/);
+ run("pianoRoot=36;pianoKeepRange()");assert.doesNotMatch(run('pianoPage()'),/aria-label="Show lower octave" disabled/);
+ run('pianoShift(-1)');assert.equal(run('pianoRoot'),24);
+});
+test('piano: a phone keyboard starts at the lowest note of an inversion, and says when to swipe',()=>{
+ const {run,ctx}=boot();ctx.window.innerWidth=360;
+ run("pianoMode='chord';pianoQuality='maj7';pianoRoot=60;pianoInversion=2;pianoKeepRange()");
+ assert.equal(run('pianoSpan()[0]'),run('Math.min(...pianoPath())'));
+ assert.match(run('pianoPage()'),/id="pianoSwipe" hidden>This pattern is wider than your screen/);
+ const box={scrollWidth:400,clientWidth:300},hint={hidden:true};ctx.document.querySelector=s=>s==='#pianoScroll'?box:s==='#pianoSwipe'?hint:null;
+ run('pianoScrollHint()');assert.equal(hint.hidden,false);
+ box.scrollWidth=300;run('pianoScrollHint()');assert.equal(hint.hidden,true);
+ assert.ok(run("viTranslate('This pattern is wider than your screen. Swipe the keyboard sideways to see every numbered key.')").startsWith('Mẫu'));
 });

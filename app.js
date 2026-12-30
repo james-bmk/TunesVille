@@ -81,7 +81,26 @@ function render(){
 const retiredPages={solo:'guitarhub'};
 function go(p,w){if(flOwn(retiredPages,p))p=retiredPages[p];if(!navs.some(n=>n[0]===p))return;const target=flPageIn(w,p)?w:pageWorkspace(p);if(page!==p){flSaveSession();if(page==='ear')pianoStop(false);if(page==='builder')builderStop(false);if(page==='bassfill')bfStop(false);if(page==='bassplay')bsLeave();if(page==='accompany')paLeave();if(page==='gaccompany')gaLeave();if(page==='songs'){stopSong();cancelLocalSpotify(false);songImportRequest++;clearTimeout(songFormatTimer);}if(page==='companion')pianoStop(false);if(page==='piano'){pianoStop(false);if(p==='songs'){songInstrument='piano';songVoicing=songPianoVoicingMemory.get(songCurrentChord()?.label)||0;}}stopSequence();if(page==='fretboard'){guidedStep=-1;guideComplete=false;}if(page==='tools'&&p!=='tools'){stopTuner();if(metroRunning)toggleMetro();}page=p;useWorkspace(target);render();window.scrollTo({top:0,behavior:'instant'})}else if(target&&target!==workspace){stopSequence();useWorkspace(target);render();}}
 function switchInst(i){if(!['guitar','bass'].includes(i))return;if(i===inst){if(page==='songs'&&songSelectedId&&!songEditing)setSongInstrument(i);return;}if(page==='piano')pianoReset();if(page==='songs'){stopSong();songVoicing=0;}if(currentPractice()>0){toast('Save or reset your practice session before switching instruments.');go('tools');return;}stopSequence();stopTuner();guidedStep=-1;guideComplete=false;inst=i;if(page==='songs')songInstrument=i;shapeString=Math.min(shapeString,tuning[inst].length-1);saveInstrument(i);useWorkspace(i);if(page==='lesson')page='course';earQ=null;earSelected=null;render();toast(cap(i)+' mode')}
-function heading(k,h,p){return `<header class="header"><div><h1>${h}</h1><p>${p}</p></div></header>`}
+// What each tool does and how to use it, in at most three steps. Both languages are in the page; CSS shows one.
+const toolSteps={
+ fretboard:[['Pick a key and a scale.','Chọn tông và âm giai.'],['Press Play shape.','Bấm Nghe hình âm giai.'],['Play the numbered notes on your instrument.','Đánh các nốt có số trên đàn của bạn.']],
+ piano:[['Pick a scale or a chord.','Chọn âm giai hoặc hợp âm.'],['Press Play.','Bấm Nghe.'],['Play the highlighted keys.','Đánh các phím được tô màu.']],
+ gchords:[['Choose a chord.','Chọn hợp âm.'],['Place the numbered fingers.','Đặt các ngón theo số.'],['Strum and listen.','Quạt đàn và nghe.']],
+ gaccompany:[['Choose a song or type chords.','Chọn bài hoặc gõ hợp âm.'],['Press Play.','Bấm Phát.'],['Strum or pluck along with the arrows.','Quạt hoặc gảy theo các mũi tên.']],
+ caged:[['Choose a key.','Chọn tông.'],['Press Next: the same chord moves up the neck.','Bấm Sau: cùng hợp âm đó dịch lên cần đàn.'],['Each shape looks like an open C, A, G, E or D chord.','Mỗi hình giống hợp âm mở C, A, G, E hoặc D.']],
+ bassplay:[['Choose a song.','Chọn bài.'],['Press Play.','Bấm Phát.'],['Follow the numbered frets.','Đánh theo số trên cần đàn.']],
+ accompany:[['Choose a song or type chords.','Chọn bài hoặc gõ hợp âm.'],['Press Play.','Bấm Phát.'],['Copy what each hand does.','Làm theo từng tay.']],
+ companion:[['Choose a chord.','Chọn hợp âm.'],['Press Play chord.','Bấm Phát hợp âm.'],['Use the fingers shown.','Dùng đúng số ngón được ghi.']],
+ bassfill:[['Choose a chord change.','Chọn đoạn đổi hợp âm.'],['Press Listen.','Bấm Nghe.'],['Play the numbers; the last note lands on the next chord.','Đánh theo số; nốt cuối rơi vào hợp âm kế tiếp.']],
+ builder:[['Pick a key.','Chọn tông.'],['Tap chords to build a loop.','Chạm hợp âm để tạo vòng.'],['Press Play.','Bấm Phát.']],
+ theory:[['Pick a question or a topic.','Chọn câu hỏi hoặc chủ đề.'],['Listen to the example.','Nghe ví dụ.'],['Try it on your instrument.','Thử trên đàn của bạn.']],
+ ear:[['Press Listen.','Bấm Nghe.'],['Pick what you heard.','Chọn đáp án bạn nghe được.'],['Listen again as often as you like.','Nghe lại bao nhiêu lần tùy thích.']],
+ songs:[['Open a song or add your own.','Mở một bài hoặc thêm bài của bạn.'],['Tap a chord to see how to play it.','Chạm hợp âm để xem cách chơi.']]
+};
+function heading(k,h,p){
+ const steps=flOwn(toolSteps,page)&&!(page==='songs'&&songEditing)?toolSteps[page]:null;
+ return `<header class="header"><div><h1>${h}</h1>${steps?'<ol class="how-to">'+steps.map(([en,vi])=>`<li><span lang="en">${en}</span><span lang="vi">${vi}</span></li>`).join('')+'</ol>':`<p>${p}</p>`}</div></header>`;
+}
 function stat(label,value,hint){return `<div class="card stat"><span class="small">${label}</span><b>${value}</b><span class="small">${hint}</span></div>`}
 function toolcard(icon,h,desc,p){return `<button class="toolcard" onclick="go('${p}')"><div class="toolicon">${icon}</div><h3>${h}</h3><p>${desc}</p></button>`}
 function home(){
@@ -125,8 +144,8 @@ const shapeInfo={
  'Minor 7th arpeggio':{route:[0,0,1,2,2],caption:'Minor seventh chord (m7)',desc:'Root, minor third, fifth and flat seventh. A smooth, relaxed minor sound.'},
  'Minor 7th ♭5 arpeggio':{route:[0,0,1,2,2],caption:'Half-diminished chord (m7♭5)',desc:'Root, minor third, flat fifth and flat seventh. A tense sound, common before a dominant chord in minor keys.'}
 };
-let fretView='full',shapeString=0,shapeVariant='compact',shapeStart=null,shapeBpm=60,guidedStep=-1,guideComplete=false,shapeDirection='up';
-display='both';
+let fretView='shape',shapeString=0,shapeVariant='compact',shapeStart=null,shapeBpm=60,guidedStep=-1,guideComplete=false,shapeDirection='up';
+display='notes';let fretOrder=true;
 function scaleDegree(interval){
  if(interval===12)return '8';
  if(interval===6&&(scale==='Blues'||scale==='Locrian'||scale==='Minor 7th ♭5 arpeggio'))return '♭5';
@@ -221,12 +240,16 @@ function setFret(k,v){
  if(k==='root'){root=Number(v);shapeStart=null}
  if(k==='scale'){scale=v;if(scales[scale].length!==7)shapeVariant='compact'}
  if(k==='display')display=v;
+ // Note names and scale degrees are chosen separately; `display` keeps both choices in one value.
+ if(k==='names'||k==='degrees'){const names=k==='names'?v:['both','notes'].includes(display),degrees=k==='degrees'?v:['both','degrees'].includes(display);display=names&&degrees?'both':names?'notes':degrees?'degrees':'dots';}
+ if(k==='order')fretOrder=v;
  if(k==='view')fretView=v;
  if(k==='string'){shapeString=Number(v);shapeStart=null}
  if(k==='variant'){shapeVariant=v}
  if(k==='start')shapeStart=Number(v);
  render();
 }
+function toggleFretLabel(k,v){const y=window.scrollY;setFret(k,v);window.scrollTo(0,y);$('[data-fret-label="'+k+'"]')?.focus({preventScroll:true})}
 function setShapeBpm(v){shapeBpm=Number(v)}
 function fretPage(){
  const sh=getShape(),info=shapeInfo[scale],first=sh.seq[0],last=sh.seq.at(-1),name=rootNames[root]+' '+(scale==='All notes'?'chromatic':scale);
@@ -239,11 +262,12 @@ function fretPage(){
    <div class="segmented" aria-label="Fretboard view"><button class="${fretView==='shape'?'selected':''}" aria-pressed="${fretView==='shape'}" onclick="setFret('view','shape')">Shape view</button><button class="${fretView==='full'?'selected':''}" aria-pressed="${fretView==='full'}" onclick="setFret('view','full')">Full neck</button></div>
   </div>
   <div class="shape-toolbar"><h2>${name}</h2><p class="small">Start: ${cap(stringLabel(first.s))} · Fret ${first.f}</p></div>
-  <div class="fret-board-top"><span>High strings on top</span>${fretView==='full'?'<button type="button" class="linkbtn fret-center" onclick="revealFretRoot()">Find root</button>':''}<span>Swipe sideways for more frets</span></div>
+  <div class="fret-labels" role="group" aria-label="Fretboard labels"><span>Show</span>${[['names','Note names',['both','notes'].includes(display)],['degrees','Scale degrees',['both','degrees'].includes(display)],['order','Play order',fretOrder]].map(([k,l,on])=>`<button type="button" data-fret-label="${k}" aria-pressed="${on}" onclick="toggleFretLabel('${k}',${!on})">${l}</button>`).join('')}</div>${['both','degrees'].includes(display)?'<p class="small fret-term">A scale degree is a note’s place in the scale. 1 is the key note.</p>':''}
+  <div class="fret-board-top"><span>High strings on top</span>${fretView==='full'?'<button type="button" class="linkbtn fret-center" onclick="revealFretRoot()">Find root</button><span>Swipe sideways for more frets</span>':''}</div>
   ${fretboardHTML(sh)}
   <div class="shape-actions">${button('Play shape','playScale()')}${button('Stop','stopSequence();clearGuide()','ghost')}</div>
   ${fold('fret-practice','More ways to practise',`<div class="shape-actions">${button('Play round trip',"playScale(true)",'secondary')}${button(guidedStep>=0?'Restart guided practice':'Guided practice','startGuide()','secondary')}</div>`)}
-  <div class="shape-legend"><span><i class="legend-root"></i> Root (square)</span><span><i class="legend-note"></i> Shape notes (small number = playing order)</span>${info.feature!==undefined?'<span><i class="legend-feature"></i> Mode-defining note</span>':''}${fretView==='full'?'<span><i class="legend-other"></i> Other scale notes</span>':''}</div>
+  <div class="shape-legend"><span><i class="legend-root"></i> Root (square)</span><span><i class="legend-note"></i> ${fretOrder?'Shape notes (small number = playing order)':'Shape notes'}</span>${info.feature!==undefined?'<span><i class="legend-feature"></i> Mode-defining note</span>':''}${fretView==='full'?'<span><i class="legend-other"></i> Other scale notes</span>':''}</div>
   <div class="fret-feedback" id="lastNote" role="status">${guideComplete?'Great work! You played the complete shape.':guidedStep>=0?guideHint(sh):'Tap any highlighted root to move the shape.'}</div>
   ${fold('fret-why','Why this shape?',`<div class="scale-explainer"><div><h2>${name}</h2><span class="scale-caption">${info.caption}</span><p>${info.desc}</p><p class="small">The root is the note the scale is named after. This shape runs one octave ${sh.direction===1?'up':'down'}, from ${first.n} to ${last.n}.</p></div><div class="formula"><span class="small">Scale degrees</span><div class="formula-notes">${sh.intervals.slice(0,-1).map(interval=>({interval,n:spelledNote(interval),degree:scaleDegree(interval)})).map(p=>`<span class="formula-note ${p.interval===0?'tonic':''} ${p.interval===info.feature?'feature':''}"><b>${p.n}</b><small>${p.degree}</small></span>`).join('')}</div>${info.feature!==undefined?`<span class="feature-explainer"><i></i> Characteristic note: ${spelledNote(info.feature)} (${scaleDegree(info.feature)})</span>`:''}</div></div>${theoryModes.some(m=>m.scale===scale)?'<div class="actions">'+button('Understand this scale','theoryFromScale(root,scale)','secondary')+'</div>':''}`)}
   ${fold('fret-order','Play order and tab',`<div class="play-order"><h3>Play in this order</h3><p class="small">${patternText}. Tap a tile to listen.</p><div class="order-grid">${sh.seq.map((p,i)=>`<button id="step-${i}" class="order-tile ${p.interval===0||p.interval===12?'is-root':''} ${guidedStep===i?'guide-target':''} ${guidedStep>i?'guide-done':''}" onclick="fretPlay(${p.s},${p.f},false)"><span class="ord">${p.order}</span><strong>${p.n}</strong><small>${names[inst][p.s]} · Fret ${p.f}</small><span class="tiny-degree">${i===0?'Start':i===sh.seq.length-1?'Octave':'Degree '+p.degree}</span></button>`).join('')}</div></div><h3>Tab for this shape</h3><div class="tabwrap"><pre>${makeTab(sh.seq.map(p=>[p.s,p.f]))}</pre></div><h3>How to memorize it</h3><ol class="shape-tips"><li>Find the starting root on your instrument. Play slowly from note 1 to the last note.</li><li>Repeat the same sequence backward. Keep your hand relaxed and shift when a fret is out of reach.</li><li>Change the key. The same relative fret pattern moves with the root as long as it fits the neck.</li></ol>`)}
@@ -251,7 +275,6 @@ function fretPage(){
    <div class="field"><label for="shapeString">Start on</label><select id="shapeString" onchange="setFret('string',this.value)">${opts(tuning[inst].map((_,i)=>[i,cap(stringLabel(i))]),Math.min(shapeString,tuning[inst].length-1))}</select></div>
    <div class="field"><label for="shapeStart">Root fret</label><select id="shapeStart" onchange="setFret('start',this.value)">${opts(sh.startChoices.map(f=>[f,f===0?'0 · Open string':f+' · '+(f>=12?'Upper position':'Lower position')]),sh.start)}</select></div>
    <div class="field"><label for="variant">Pattern</label><select id="variant" onchange="setFret('variant',this.value)">${opts([['compact','Compact shape'],...(scales[scale].length===7?[['3nps','3 notes per string']]:[])],shapeVariant)}</select></div>
-   <div class="field"><label for="display">Note labels</label><select id="display" onchange="setFret('display',this.value)">${opts([['both','Note + degree'],['notes','Note name'],['degrees','Scale degree'],['dots','Dots only']],display)}</select></div>
    <div class="field"><label for="shapeBpm">Playback tempo</label><select id="shapeBpm" onchange="setShapeBpm(this.value)">${opts([40,50,60,70,80,90,100,120].map(b=>[b,b+' BPM']),shapeBpm)}</select></div>
   </div>`)}
  </section>`;
@@ -269,7 +292,7 @@ function fretboardHTML(sh=getShape()){
   for(const f of cols){
    const m=t[s]+f,interval=(m-root+120)%12,point=sh.seq.find(p=>p.s===s&&p.f===f),inScale=ints.includes(interval),active=!!point||(isFull&&inScale),isRoot=active&&interval===0,degree=point?.degree??scaleDegree(interval),label=point?.n??(inScale?spelledNote(interval):rootNames[m%12]);
    const noteText=display==='dots'?'':display==='degrees'?degree:label;
-   h+=`<button aria-label="${stringLabel(s)}, fret ${f}, ${label}${point?', step '+point.order:''}${point?.order===1?', selected starting root':isRoot?', choose as starting root':''}" id="f-${s}-${f}" onclick="fretPlay(${s},${f},true)" ${isRoot?'aria-pressed="'+(point?.order===1)+'"':''} class="shape-cell ${f===0?'open-cell':''} ${active?'has-note':''} ${point?'shape-note':''} ${isRoot?'root-note':''} ${point&&point.interval===shapeInfo[scale].feature?'mode-feature':''} ${active&&!point?'other-note':''} ${point?.order===1?'starting-root':''} ${point?.interval===12?'ending-root':''} ${guidedStep===point?.order-1&&guidedStep>=0?'guide-target':''} ${guidedStep>=(point?.order??999)?'guide-done':''}" style="--string-weight:${1.2+(t.length-1-s)*.37}px"><span class="shape-dot"><strong>${noteText}</strong>${display==='both'?'<small>'+degree+'</small>':''}</span>${point?`<span class="order-badge">${point.order}</span>`:''}</button>`;
+   h+=`<button aria-label="${stringLabel(s)}, fret ${f}, ${label}${point?', step '+point.order:''}${point?.order===1?', selected starting root':isRoot?', choose as starting root':''}" id="f-${s}-${f}" onclick="fretPlay(${s},${f},true)" ${isRoot?'aria-pressed="'+(point?.order===1)+'"':''} class="shape-cell ${f===0?'open-cell':''} ${active?'has-note':''} ${point?'shape-note':''} ${isRoot?'root-note':''} ${point&&point.interval===shapeInfo[scale].feature?'mode-feature':''} ${active&&!point?'other-note':''} ${point?.order===1?'starting-root':''} ${point?.interval===12?'ending-root':''} ${guidedStep===point?.order-1&&guidedStep>=0?'guide-target':''} ${guidedStep>=(point?.order??999)?'guide-done':''}" style="--string-weight:${1.2+(t.length-1-s)*.37}px"><span class="shape-dot"><strong>${noteText}</strong>${display==='both'?'<small>'+degree+'</small>':''}</span>${point&&fretOrder?`<span class="order-badge">${point.order}</span>`:''}</button>`;
   }
  }
  return h+'</div></div>';

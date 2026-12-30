@@ -23,21 +23,21 @@ function flPlayerChoices(s,extra){
 }
 const flSections={
  fretboard:{
-  get:()=>({root,scale,view:fretView,string:shapeString,variant:shapeVariant,start:shapeStart,labels:display,bpm:shapeBpm}),
+  get:()=>({root,scale,view:fretView,string:shapeString,variant:shapeVariant,start:shapeStart,labels:display,order:fretOrder,bpm:shapeBpm}),
   set(v){
    root=flInt(v.root,0,11,root);if(flOwn(scales,v.scale))scale=v.scale;
    fretView=flOne(v.view,['shape','full'],fretView);shapeString=flInt(v.string,0,tuning[inst].length-1,shapeString);
    shapeVariant=v.variant==='3nps'&&scales[scale].length===7?'3nps':'compact';shapeStart=flInt(v.start,0,20,null);
-   display=flOne(v.labels,['both','notes','degrees','dots'],display);shapeBpm=flOne(v.bpm,[40,50,60,70,80,90,100,120],shapeBpm);
+   display=flOne(v.labels,['both','notes','degrees','dots'],display);fretOrder=flBool(v.order,fretOrder);shapeBpm=flOne(v.bpm,[40,50,60,70,80,90,100,120],shapeBpm);
   }
  },
  piano:{
-  get:()=>({mode:pianoMode,root:pianoRoot,scale:pianoScale,quality:pianoQuality,inversion:pianoInversion,bpm:pianoBpm,octaves:pianoOctaves,start:pianoStart,labels:pianoLabels}),
+  get:()=>({mode:pianoMode,root:pianoRoot,scale:pianoScale,quality:pianoQuality,inversion:pianoInversion,bpm:pianoBpm,octaves:pianoOctaves,start:pianoStart,labels:pianoLabels,fit:pianoFit}),
   set(v){
    pianoMode=flOne(v.mode,['scale','chord','free'],pianoMode);pianoRoot=flInt(v.root,24,107,pianoRoot);
    if(flOwn(scales,v.scale))pianoScale=v.scale;if(flOwn(songQualities,v.quality))pianoQuality=v.quality;
    pianoInversion=flInt(v.inversion,0,6,0);pianoBpm=flInt(v.bpm,30,240,pianoBpm);pianoOctaves=flOne(v.octaves,[2,3,4],pianoOctaves);
-   pianoStart=flOne(v.start,[24,36,48,60,72,84],pianoStart);pianoLabels=flOne(v.labels,['both','name','degree','none'],pianoLabels);
+   pianoStart=flOne(v.start,[24,36,48,60,72,84],pianoStart);pianoLabels=flOne(v.labels,['both','name','degree','none'],pianoLabels);pianoFit=flBool(v.fit,pianoFit);
   }
  },
  gchords:{
