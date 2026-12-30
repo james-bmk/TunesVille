@@ -2468,3 +2468,50 @@ test('labels: bass positions say "fret", one-item steppers are hidden and counts
  run("userSongs=[{id:'one',title:'One',artist:'',key:'C',bpm:80,beats:4,chart:'| C |'}];songSelectedId='one';songActive=0");
  assert.doesNotMatch(run('songDetailPage()'),/Previous chord/);
 });
+
+// ---------- Phase 5A: simpler fretboard, keyboard and tool pages ----------
+test('fretboard: opens on one shape, and names, degrees and play order are chosen separately',()=>{
+ const {run}=boot();
+ assert.equal(run('[fretView,display,fretOrder].join()'),'shape,notes,true');
+ let html=run('page="fretboard",fretPage()');assert.match(html,/order-badge/);assert.match(html,/Full neck/);assert.doesNotMatch(html,/fret-term/);
+ run("setFret('degrees',true)");assert.equal(run('display'),'both');assert.match(run('fretPage()'),/fret-term/);
+ run("setFret('names',false)");assert.equal(run('display'),'degrees');
+ run("setFret('degrees',false)");assert.equal(run('display'),'dots');
+ run("setFret('order',false);setFret('names',true)");assert.equal(run('display'),'notes');assert.doesNotMatch(run('fretPage()'),/order-badge/);
+ // The full neck and every shape algorithm are unchanged.
+ run("setFret('view','full')");assert.equal((run('fretboardHTML()').match(/class="shape-cell/g)||[]).length,21*run('tuning[inst].length'));
+ const saved=new Map([['fretlab-session-v1','{"v":1,"pages":{"fretboard":{"view":"full","labels":"both","order":false}}}']]);
+ assert.equal(boot({},saved).run('[fretView,display,fretOrder].join()'),'full,both,false');
+});
+test('piano: a phone keyboard holds the whole pattern in every key, and a chosen span still applies',()=>{
+ const {run,ctx}=boot();ctx.window.innerWidth=360;
+ for(let pc=0;pc<12;pc++)for(const mode of ['scale','chord']){
+  run(`pianoMode=${JSON.stringify(mode)};pianoScale='Major';pianoQuality='maj7';pianoRoot=${60+pc};pianoInversion=0;pianoKeepRange()`);
+  const [low,high]=run('pianoSpan()'),path=run('pianoPath()');
+  assert.ok(path.every(m=>m>=low&&m<=high),mode+pc);assert.ok(high-low<=16,mode+pc+' stays about an octave');
+  assert.ok(!run(`pianoBlack.has(pianoPC(${low}))||pianoBlack.has(pianoPC(${high}))`),'ends on white keys');
+ }
+ run('pianoSetRange(3)');assert.equal(run('pianoSpan().join()'),run('[pianoStart,pianoStart+36].join()'));
+ run('pianoSetRange(0)');assert.equal(run('pianoFits()'),true);
+ ctx.window.innerWidth=1366;assert.equal(run('pianoFits()'),false);
+});
+test('tool pages: at most three how-to steps in both languages under each title',()=>{
+ const {run}=boot();
+ for(const name of run('Object.keys(toolSteps)')){
+  const steps=run(`toolSteps[${JSON.stringify(name)}]`);
+  assert.ok(steps.length>=1&&steps.length<=3,name);
+  assert.ok(steps.every(([en,vi])=>en&&vi&&en!==vi&&en.length<=70),name);
+  assert.match(run(`page=${JSON.stringify(name)};heading('','Title','Long description')`),/<ol class="how-to">.*lang="en".*lang="vi"/,name);
+ }
+ assert.match(run("page='guitarhub';heading('','Guitar','Lead')"),/<p>Lead<\/p>/);
+});
+test('progressions: tempo and loop stay in view and the other sound settings are folded',()=>{
+ const {run}=boot();run('builderAdd(0)');const html=run('builderPage()'),fold=html.indexOf('data-fold="builder-timing"');
+ assert.ok(html.indexOf('id="builderBpm"')<fold);
+ for(const id of ['builderMeter','builderInstrument','builderBeats'])assert.ok(html.indexOf('id="'+id+'"')>fold,id);
+});
+test('guitar accompaniment redraws in the chosen language and stops first',()=>{
+ const {run,ctx}=boot();ctx.document.documentElement={};ctx.document.getElementById=()=>null;
+ run("page='gaccompany';globalThis.calls=[];gaStop=()=>calls.push('stop');render=()=>calls.push('render');viApply=()=>{};setUiLanguage('vi')");
+ assert.equal(run('calls.join()'),'stop,render');
+});

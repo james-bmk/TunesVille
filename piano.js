@@ -2,6 +2,16 @@
 // Standalone keyboard explorer; guitar and bass courses remain independent.
 let pianoMode='scale',pianoRoot=60,pianoScale='Major',pianoQuality='',pianoInversion=0,pianoBpm=70,pianoOctaves=(window.innerWidth<=760?2:3),pianoStart=48,pianoLabels='both',pianoPickRoot=false,pianoGuided=-1,pianoGuideDone=false,pianoStatus='',pianoTimers=[],pianoVoices=new Set(),pianoFlashTimers=new Map();
 const pianoBlack=new Set([1,3,6,8,10]);
+// On a phone the keyboard shows just the pattern, so it needs no sideways scrolling. A chosen span turns this off.
+let pianoFit=true;
+const pianoFits=()=>pianoFit&&pianoMode!=='free'&&window.innerWidth<=600;
+function pianoSpan(){
+ if(!pianoFits())return [pianoStart,pianoStart+pianoOctaves*12];
+ let low=pianoRoot,high=Math.max(pianoRoot+12,...pianoPath());
+ while(pianoBlack.has(pianoPC(low)))low--;
+ while(pianoBlack.has(pianoPC(high)))high++;
+ return [low,high];
+}
 const pianoKeyMap={'a':0,'w':1,'s':2,'e':3,'d':4,'f':5,'t':6,'g':7,'y':8,'h':9,'u':10,'j':11,'k':12};
 const pianoKeyLetters=['a','w','s','e','d','f','t','g','y','h','u','j','k'];
 const pianoPC=m=>(m%12+12)%12;
@@ -50,7 +60,7 @@ function pianoKeepRange(){
  pianoStart=Math.max(24,Math.min(pianoStart,108-pianoOctaves*12));
 }
 function pianoKeys(){
- const end=pianoStart+pianoOctaves*12,mids=Array.from({length:end-pianoStart+1},(_,i)=>pianoStart+i),whites=mids.filter(m=>!pianoBlack.has(pianoPC(m))),count=whites.length,path=pianoPath(),def=pianoDef(),pcs=new Set(def.ints.map(pianoPC)),keyboardBase=Math.floor(pianoRoot/12)*12;
+ const [start,end]=pianoSpan(),mids=Array.from({length:end-start+1},(_,i)=>start+i),whites=mids.filter(m=>!pianoBlack.has(pianoPC(m))),count=whites.length,path=pianoPath(),def=pianoDef(),pcs=new Set(def.ints.map(pianoPC)),keyboardBase=Math.floor(pianoRoot/12)*12;
  const key=(m,black,style)=>{
   const pc=pianoPC(m),relative=pianoPC(m-pianoRoot),step=path.indexOf(m),isRoot=relative===0&&pianoMode!=='free',inScale=pcs.has(relative),isStep=step>=0,keyLabel=pianoFullName(m),label=pianoLabels==='none'?'':pianoLabels==='degree'?(inScale?pianoIntervalLabel(m===pianoRoot+12?12:relative):''):pianoSpelling(m),degree=pianoMode!=='free'&&inScale&&pianoLabels==='both'?pianoIntervalLabel(m===pianoRoot+12?12:relative):'',shortcut=m>=keyboardBase&&m<=keyboardBase+12?pianoKeyLetters[m-keyboardBase]:'';
   return '<button type="button" class="piano-key '+(black?'piano-black':'piano-white')+(isRoot?' piano-root-key':'')+(isStep?' piano-shape-key':'')+(inScale&&!isStep&&!isRoot?' piano-other-key':'')+(m===pianoRoot&&pianoMode!=='free'?' piano-anchor':'')+(pianoGuided>=0&&pianoPath()[pianoGuided]===m?' piano-target':'')+'" style="'+style+'" data-piano-midi="'+m+'" onclick="pianoPress('+m+')" aria-label="'+escapeHTML(keyLabel+(isRoot?', root note':'')+(isStep?', step '+(step+1):''))+'" '+(m===pianoRoot&&pianoMode!=='free'?'aria-pressed="true"':'')+'><span class="piano-key-top">'+(isStep?'<b class="piano-order">'+(step+1)+'</b>':'')+'</span><span class="piano-key-text">'+(label?'<strong>'+escapeHTML(label)+'</strong>':'')+(degree?'<small>'+escapeHTML(degree)+'</small>':'')+(pc===0?'<span class="piano-octave">C'+pianoOctave(m)+'</span>':'')+'</span>'+(shortcut?'<span class="piano-shortcut">'+shortcut.toUpperCase()+'</span>':'')+'</button>';
@@ -68,16 +78,16 @@ function pianoPage(){
  (notFree?'<div class="piano-controls">'+field('pianoRoot','Key','pianoSetRoot(Number(this.value))',opts(rootNames.map((n,i)=>[i,n]),pianoPC(pianoRoot)))+
  (isScale?field('pianoShape','Scale','pianoSetScale(this.value)',opts(Object.keys(scales),pianoScale)):field('pianoChord','Chord quality','pianoSetQuality(this.value)',opts(Object.entries(songQualities).map(([q,c])=>[q,c.name]),pianoQuality)))+'</div>':'')+
  '<div class="piano-readout"><h2>'+escapeHTML(def.name)+'</h2>'+(notFree?'<p class="piano-start"><span>START HERE</span> <strong>'+escapeHTML(pianoFullName(path[0]))+'</strong></p>':'')+'</div>'+
- '<div class="piano-board-head"><span>Low notes</span><div><button type="button" class="btn ghost smallbtn" onclick="pianoShift(-1)" aria-label="Show lower octave" '+(pianoStart<=24?'disabled':'')+'>− Octave</button><button type="button" class="btn ghost smallbtn" onclick="pianoShift(1)" aria-label="Show higher octave" '+(pianoStart>=108-pianoOctaves*12?'disabled':'')+'>+ Octave</button></div><span>High notes</span></div>'+
+ '<div class="piano-board-head"><span>Low notes</span><div><button type="button" class="btn ghost smallbtn" onclick="pianoShift(-1)" aria-label="Show lower octave" '+((pianoFits()?pianoRoot-12<24:pianoStart<=24)?'disabled':'')+'>− Octave</button><button type="button" class="btn ghost smallbtn" onclick="pianoShift(1)" aria-label="Show higher octave" '+((pianoFits()?pianoRoot+12>96:pianoStart>=108-pianoOctaves*12)?'disabled':'')+'>+ Octave</button></div><span>High notes</span></div>'+
  '<div class="piano-scroll" id="pianoScroll" tabindex="0" aria-label="Scrollable piano keyboard">'+pianoKeys()+'</div>'+
  (notFree?'<div class="piano-actions">'+button(isScale?'Play scale':'Play chord',"pianoPlay('"+(isScale?'asc':'chord')+"')",'')+button('Stop','pianoStop()','ghost')+'</div>':'')+
  '<div class="piano-current" id="pianoCurrent" role="status">'+escapeHTML(pianoStatus|| (pianoGuided>=0?'Next: '+pianoFullName(path[pianoGuided]):notFree?explanation:'Play any key to hear its pitch.'))+'</div>'+
- '<div class="piano-footer"><div class="legend piano-legend">'+(notFree?'<span><i class="root"></i>Root / octave</span><span><i></i>Selected '+(isScale?'scale':'chord')+'</span><span><i class="piano-dim-legend"></i>Other '+(isScale?'scale':'chord')+' notes</span>':'<span>Tap any key to play</span>')+'</div><span class="small">Drag or scroll horizontally on smaller screens.</span></div>'+
+ '<div class="piano-footer"><div class="legend piano-legend">'+(notFree?'<span><i class="root"></i>Root / octave</span><span><i></i>Selected '+(isScale?'scale':'chord')+'</span><span><i class="piano-dim-legend"></i>Other '+(isScale?'scale':'chord')+' notes</span>':'<span>Tap any key to play</span>')+'</div>'+(pianoFits()?'':'<span class="small">Drag or scroll horizontally on smaller screens.</span>')+'</div>'+
  (notFree?fold('piano-practice','More ways to practise','<div class="piano-actions">'+button(isScale?'Play round trip':'Play arpeggio',"pianoPlay('"+(isScale?'round':'asc')+"')",'secondary')+button(pianoGuided>=0?'Restart guided practice':'Guided practice','pianoGuide()','secondary')+'</div>')+fold('piano-why','Why these keys?','<p class="eyebrow-note">'+escapeHTML(def.caption)+'</p><p>'+escapeHTML(def.desc)+'</p><p class="small">Tap any '+escapeHTML(pianoRootName())+' to move the '+(isScale?'scale':'chord')+' to that octave.</p>'+(isScale&&theoryModes.some(m=>m.scale===pianoScale)?'<div class="actions">'+button('Understand this scale','theoryFromScale(pianoPC(pianoRoot),pianoScale)','secondary')+'</div>':''))+
  fold('piano-order',isScale?'Play in this order':'Chord tones','<p>'+explanation+' Select a tile to hear it.</p><div class="piano-order-grid">'+path.map((m,i)=>'<button class="piano-order-tile '+(pianoGuided===i?'target':'')+'" onclick="pianoPress('+m+')"><span>'+ (i+1)+'</span><strong>'+escapeHTML(pianoFullName(m))+'</strong><small>'+(m===path[0]?'Start':(isScale&&i===path.length-1?'Octave':'Degree '+escapeHTML(pianoIntervalLabel(m-pianoRoot))))+'</small></button>').join('')+'</div>'):'')+
  fold('piano-more','More settings','<div class="piano-controls piano-lower">'+field('pianoOctave','Root octave','pianoSetOctave(Number(this.value))',opts([1,2,3,4,5,6,7].map(o=>[o,'Octave '+o+(o===4?' · Middle C':'')]),pianoOctave(pianoRoot)))+
  (isChord?field('pianoInversion','Inversion','pianoSetInversion(Number(this.value))',opts(Array.from({length:invs},(_,i)=>[i,['Root position','1st inversion','2nd inversion','3rd inversion','4th inversion'][i]]),pianoInversion)):'')+
- field('pianoLabel','Key labels','pianoSetLabel(this.value)',opts([['both','Note + degree'],['name','Note name'],['degree','Scale degree'],['none','Hide note labels']],pianoLabels))+field('pianoRange','Keyboard span','pianoSetRange(Number(this.value))',opts([[2,'2 octaves'],[3,'3 octaves'],[4,'4 octaves']],pianoOctaves))+field('pianoTempo','Playback tempo','pianoBpm=Number(this.value)',opts([40,50,60,70,80,90,100,120].map(n=>[n,n+' BPM']),pianoBpm))+'</div>'+
+ field('pianoLabel','Key labels','pianoSetLabel(this.value)',opts([['both','Note + degree'],['name','Note name'],['degree','Scale degree'],['none','Hide note labels']],pianoLabels))+field('pianoRange','Keyboard span','pianoSetRange(Number(this.value))',opts([...(window.innerWidth<=600&&pianoMode!=='free'?[[0,'Fit the pattern']]:[]),[2,'2 octaves'],[3,'3 octaves'],[4,'4 octaves']],pianoFits()?0:pianoOctaves))+field('pianoTempo','Playback tempo','pianoBpm=Number(this.value)',opts([40,50,60,70,80,90,100,120].map(n=>[n,n+' BPM']),pianoBpm))+'</div>'+
  (notFree?'<label class="check"><input type="checkbox" '+(pianoPickRoot?'checked':'')+' onchange="pianoSetPick(this.checked)"> Set any clicked note as root</label>':'')+
  '<h3>Play with your computer keyboard</h3><p class="small">The white keys use A S D F G H J K and black keys use W E T Y U, starting from C'+pianoOctave(pianoRoot)+'. The shortcut letters are shown on the keys. Sound is synthesized locally in your browser.</p>')+'</section>';
 }
@@ -102,7 +112,7 @@ function pianoSetQuality(v){pianoReset();pianoQuality=v;pianoInversion=0;pianoKe
 function pianoSetInversion(v){pianoReset();pianoInversion=v;pianoKeepRange();pianoRender(false)}
 function pianoSetOctave(v){pianoReset();pianoRoot=(v+1)*12+pianoPC(pianoRoot);pianoKeepRange();pianoRender(false)}
 function pianoSetLabel(v){pianoLabels=v;pianoRender()}
-function pianoSetRange(v){pianoOctaves=v;pianoStart=Math.floor(pianoRoot/12)*12-(v>2?12:0);pianoKeepRange();pianoRender(false)}
+function pianoSetRange(v){pianoFit=v===0;if(!v){pianoRender(false);return}pianoOctaves=v;pianoStart=Math.floor(pianoRoot/12)*12-(v>2?12:0);pianoKeepRange();pianoRender(false)}
 function pianoSetPick(v){pianoPickRoot=v;pianoGuided=-1;pianoGuideDone=false;pianoStatus='';pianoRender()}
 function pianoShift(v){pianoReset();const next=pianoStart+v*12;if(next<24||next>108-pianoOctaves*12)return;pianoStart=next;pianoRoot=Math.max(pianoStart,Math.min(pianoStart+(pianoOctaves-1)*12+11,pianoRoot+v*12));pianoKeepRange();pianoRender(false)}
 // Percussive additive synthesis with a decaying harmonic envelope.
