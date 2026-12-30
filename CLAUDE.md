@@ -52,7 +52,7 @@ Shared modules take their instrument from the active workspace. Root files are t
 - Cyber Minimal: dark, spacious, thin borders; glow only on selected or playing notes. Use the `style.css` `:root`
   variables (`--bg` #090B14, `--card` #121626, `--accent` #A89AFF, `--mint` chord tones #65CBD7,
   `--scale` scale tones #7088F5, `--warn` target/warning #F0BB70; piano keyboards use `--key-note`
-  orange #FF9F1C for highlighted and left-hand keys and `--key-root` pink #FF3D81 for root and right-hand keys), not new colors. Never rely on color alone.
+  light blue #A9C4F5 for highlighted and left-hand keys and `--key-root` lilac #B9A5F2 for root and right-hand keys), not new colors. Never rely on color alone.
 - Beginner-first: purpose, 2-4 essential controls, the instrument or task, playback, then `fold()` panels.
 - Reuse existing classes and components. System font stack; no web fonts or CDNs.
 - Check phone (360px), tablet, desktop and short landscape layouts. Keep touch targets usable,
