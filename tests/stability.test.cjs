@@ -2776,3 +2776,14 @@ test('a resize before app.js has loaded does not throw',()=>{
  }
  assert.ok(listeners.length>=3);for(const fn of listeners)fn();
 });
+test('accompaniment shows every chord with its shape at once, marking the one playing and the next',()=>{
+ const {run}=gaBoot();
+ run("window.scrollTo=()=>{};gaOpen('city');gaOpen('song:city');gaBuild()");
+ const html=run('gaccompanyPage()'),sheet=html.slice(html.indexOf('class="ga-sheet"'),html.indexOf('id="gaStage"'));
+ const count=run('gaSong.chords.length');assert.ok(count>4);
+ assert.equal((sheet.match(/data-ga-chord="/g)||[]).length,count);
+ assert.equal((sheet.match(/class="gs-diagram"/g)||[]).length,count);
+ assert.equal((sheet.match(/aria-current="true"/g)||[]).length,1);
+ assert.equal((sheet.match(/ ga-next"/g)||[]).length,1);
+ assert.doesNotMatch(run('gaStage(0)'),/gs-diagram/);
+});

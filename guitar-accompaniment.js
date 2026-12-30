@@ -264,7 +264,7 @@ function gaLight(tick){
  document.querySelectorAll('.ga-content .ga-here,.ga-content .ga-ring').forEach(el=>el.classList.remove('ga-here','ga-ring'));
  if(!cell)return;
  document.querySelector('[data-ga-cell="'+cell.rel+'"]')?.classList.add('ga-here');
- for(const n of gaLine.events[cell.event]?.notes||[])document.querySelectorAll('.ga-now [data-s="'+n.s+'"]').forEach(el=>el.classList.add('ga-ring'));
+ for(const n of gaLine.events[cell.event]?.notes||[])document.querySelectorAll('.ga-sheet .active [data-s="'+n.s+'"]').forEach(el=>el.classList.add('ga-ring'));
 }
 function gaPause(){
  if(gaState!=='playing')return;
@@ -285,7 +285,7 @@ function gaLeave(){const sel=gaS.sel;gaStop();gaS.sel=sel;gaS.fresh=true;}
 function gaToggle(){
  if(gaState==='playing'){gaPause();return;}
  gaStart(gaState==='paused'?gaAt:gaLine.segments[Math.max(0,gaS.sel-gaLine.from)]?.start||0);
- $('.ga-content .bs-strip')?.scrollIntoView?.({block:'start'});
+ $('.ga-sheet .active')?.scrollIntoView?.({block:'nearest'});
 }
 // A preview still sounding belongs to the chord and shape shown when it started.
 function gaEndPreview(){
@@ -455,8 +455,7 @@ function gaStage(n){
  const notes=v?gpTradeoffs(c,v,gaShapes.entries[i],false):[gsT('No playable shape for '+c.label+'. Nothing is played for it.','Không có thế bấm được cho '+c.label+'. Hợp âm này để trống.')];
  if(c!==entry.c)notes.unshift(gsT(c.label+' is a power chord (root and 5th) played in place of '+entry.label+'. Without the 3rd it is neither major nor minor.',c.label+' là power chord (nốt gốc và quãng 5) thay cho '+entry.label+'. Không có quãng 3 nên không trưởng cũng không thứ.'));
  const order=pick?segment.cells.filter(x=>gaLine.events[x.event]?.notes.length).map(x=>gaLine.events[x.event].notes.map(z=>6-z.s).join('+')).join(' – '):'';
- return '<div class="gs-pair ga-pair"><div class="ga-now">'+gpFigure(c,v,gsT('Now','Đang chơi'))+'</div>'+(next!==null?'<div>'+gpFigure(gaShapes.chords[next],gaShapes.path[next],gsT('Next','Kế tiếp'))+'</div>':'')+'</div>'+
-  (move?'<p>'+escapeHTML(move)+'</p>':'')+
+ return (move?'<p>'+escapeHTML(move)+'</p>':'')+
   '<p class="small">'+escapeHTML(entry.label)+' · '+entry.beats+' '+gsT(entry.beats===1?'beat':'beats','phách')+(entry.known?'':' · '+gsT('estimated','ước lượng'))+'</p>'+
   gaGrid(segment)+
   (order?'<p class="small">'+gsT('Picking order (string numbers, 6 is the thickest): ','Thứ tự gảy (số dây, 6 là dây to nhất): ')+order+'</p>':'')+
@@ -468,7 +467,14 @@ function gaShow(n){
  const chord=gaLine.segments[n].chord;gaS.sel=chord;
  const stage=$('#gaStage');if(!stage||(n===gaShown&&stage.dataset?.n===String(n)))return;
  gaShown=n;gaLit='';stage.innerHTML=gaStage(n);if(stage.dataset)stage.dataset.n=String(n);
- document.querySelectorAll('[data-ga-chord]').forEach(el=>{const on=Number(el.dataset.gaChord)===chord;el.classList.toggle('active',on);if(on){el.setAttribute('aria-current','true');const strip=el.parentElement;if(strip)strip.scrollLeft=Math.max(0,el.offsetLeft-strip.offsetLeft-strip.clientWidth*.3);}else el.removeAttribute('aria-current');});
+ const next=gaLine.segments[n].next;
+ document.querySelectorAll('[data-ga-chord]').forEach(el=>{
+  const i=Number(el.dataset.gaChord),on=i===chord;el.classList.toggle('active',on);el.classList.toggle('ga-next',i===next&&!on);
+  if(!on){el.removeAttribute('aria-current');return;}
+  el.setAttribute('aria-current','true');
+  // A long song scrolls by itself, so the player never has to reach for the screen.
+  if(gaState==='playing')el.scrollIntoView?.({block:'nearest'});
+ });
 }
 function gaButtons(){
  const play=$('#ga-play'),stop=$('#ga-stop');
@@ -509,7 +515,11 @@ function gaccompanyPage(){
  const typed=editor&&!data.problem?fold('ga-typed',t('Edit my chords','Sửa hợp âm của tôi'),editor):editor;
  if(data.problem)return '<div class="ga-content">'+head+'<section class="card">'+picker+typed+'<p class="bfg-warning" role="status">'+escapeHTML(data.problem)+'</p></section></div>';
  const line=gaLine,n=Math.max(0,Math.min(line.segments.length-1,gaState==='stopped'?gaS.sel-line.from:gaSegmentAt(gaAt))),pattern=gaPatterns[gaPrefs.pattern];
- const strip=chords.map((x,i)=>'<button type="button" class="bs-chip'+(i===line.segments[n].chord?' active':'')+(i<line.from||i>line.to?' bs-outside':'')+'" data-ga-chord="'+i+'" onclick="gaJump('+i+')"><strong>'+escapeHTML(x.label+(gaShapes.chords[i]!==x.c?' → '+gaShapes.chords[i].label:''))+'</strong><small>'+x.beats+(x.known?'':'?')+'</small></button>').join('');
+ const now=line.segments[n];
+ const sheet=chords.map((x,i)=>{
+  const shown=gaShapes.chords[i],v=gaShapes.path[i],on=i===now.chord,outside=i<line.from||i>line.to;
+  return '<button type="button" class="gp-chord'+(on?' active':'')+(i===now.next&&!on?' ga-next':'')+(outside?' bs-outside':'')+'" data-ga-chord="'+i+'"'+(on?' aria-current="true"':'')+' onclick="gaJump('+i+')"><span class="gp-chord-head"><b>'+(i+1)+'. '+escapeHTML(x.label+(shown!==x.c?' → '+shown.label:''))+'</b><small>'+x.beats+(x.known?'':'?')+' '+t(x.beats===1?'beat':'beats','phách')+(v?' · '+escapeHTML(gpPositionName(v)):'')+'</small></span>'+(v?gsDiagram(shown,v):'<span class="small">'+t('No playable shape.','Không có thế bấm được.')+'</span>')+'</button>';
+ }).join('');
  const controls='<div class="ga-controls">'+picker+gaField('pattern',t('Style and pattern','Phong cách và kiểu đệm'),"gaSet('pattern',this.value)",gaPatternOptions())+'<div class="field ga-bpm"><label for="ga-bpm">BPM</label><input id="ga-bpm" type="number" min="30" max="240" value="'+data.bpm+'" onchange="gaSet(\'bpm\',this.value)"></div></div>'+
   '<p class="small ga-how">'+t(...pattern.how)+'</p>'+(pattern.power?gaCheck('power',t('Play power chords (root and 5th, no 3rd)','Đánh power chord (gốc và quãng 5, bỏ quãng 3)')):'');
  const transport='<div class="bs-bar"><button type="button" id="ga-play" class="btn" onclick="gaToggle()">'+t('Play','Phát')+'</button><button type="button" id="ga-stop" class="btn secondary" onclick="gaStop()"'+(gaState==='stopped'&&gaPreview===null?' disabled':'')+'>'+t('Stop','Dừng')+'</button><p id="gaStatus" class="small" role="status">'+(gaState==='paused'?t('Paused.','Đã tạm dừng.'):t('Ready.','Sẵn sàng.'))+'</p></div>';
@@ -536,7 +546,7 @@ function gaccompanyPage(){
  const timing=fold('ga-timing',t('Beats per chord','Số phách mỗi hợp âm'),'<p class="small">'+t('For songs and your progression, chord lengths and tempo are shared with bass Play Along and piano Accompaniment.','Với bài hát và vòng của bạn, độ dài hợp âm và tốc độ dùng chung với đệm bass và đệm piano.')+'</p><div class="bs-fields">'+chords.map((x,i)=>'<div>'+gaField('beats-'+i,(i+1)+'. '+escapeHTML(x.label)+(x.known?'':' ?'),'gaSetBeats('+i+',this.value)',opts([...new Set([...bsBeatChoices,x.beats])].sort((a,b)=>a-b).map(v=>[v,v+' '+t('beats','phách')]),x.beats))+'</div>').join('')+'</div>'+(chords.some(x=>x.edited)?'<div class="bs-row"><button type="button" id="ga-reset" class="btn ghost" onclick="gaResetBeats()">'+t('Reset these lengths','Đặt lại độ dài')+'</button></div>':''));
  const info=id==='manual'||id==='picked'?'':escapeHTML(data.title)+' · '+t('Key ','Tông ')+songNames[data.key]+(data.mode==='minor'?'m':'')+' · ';
  return '<div class="ga-content">'+head+'<section class="card ga-top">'+controls+typed+'</section>'+
-  '<div class="bs-strip" role="group" aria-label="'+t('Chord progression','Vòng hợp âm')+'">'+strip+'</div>'+
+  '<div class="ga-sheet" role="group" aria-label="'+t('Chord progression','Vòng hợp âm')+'">'+sheet+'</div>'+
   '<section class="card ga-stage" id="gaStage" data-n="'+n+'">'+gaStage(n)+'</section>'+transport+
   (notes.length?'<div class="bs-notice" role="note">'+notes.map(x=>'<p class="small">'+x+'</p>').join('')+'</div>':'')+
   '<section class="card ga-more"><p class="small">'+info+data.meter+' '+t('beats per bar','phách mỗi ô')+'</p>'+about+edit+settings+timing+'</section></div>';
