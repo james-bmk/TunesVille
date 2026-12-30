@@ -568,4 +568,4 @@ function paPage(){
 }
 // A rotation or resize changes how many keys fit.
 let paWasNarrow=null;
-window.addEventListener?.('resize',()=>{if(page!=='accompany'||!paLine?.segments.length)return;const narrow=paNarrow();if(narrow===paWasNarrow)return;paWasNarrow=narrow;const n=paShown;paShown=-1;paShow(Math.max(0,n));});
+window.addEventListener?.('resize',()=>{if(typeof page==='undefined'||page!=='accompany'||!paLine?.segments.length)return;const narrow=paNarrow();if(narrow===paWasNarrow)return;paWasNarrow=narrow;const n=paShown;paShown=-1;paShow(Math.max(0,n));});

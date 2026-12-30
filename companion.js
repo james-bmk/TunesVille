@@ -226,7 +226,7 @@ function cpHandBoards(marks,press){
 }
 // Redraw after a rotation or window resize changes the width, not when only the height changes.
 let cpDrawnWidth=0;
-window.addEventListener?.('resize',()=>{if(page==='companion'&&cpViewWidth()!==cpDrawnWidth)cpRender()});
+window.addEventListener?.('resize',()=>{if(typeof page!=='undefined'&&page==='companion'&&cpViewWidth()!==cpDrawnWidth)cpRender()});
 // marks: midi -> {cls, top, name, sub}
 function cpKeyboard(marks,press,lo,hi){
  const all=[...marks.keys()];

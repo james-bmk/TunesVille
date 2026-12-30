@@ -103,7 +103,7 @@ function pianoRevealRoot(){
 function pianoScrollHint(){pianoWasFit=pianoFits();const box=$('#pianoScroll'),hint=$('#pianoSwipe');if(box&&hint)hint.hidden=!(pianoFits()&&box.scrollWidth>box.clientWidth+1);}
 // Turning the phone changes what fits.
 let pianoWasFit=pianoFits();
-window.addEventListener?.('resize',()=>{if(page!=='piano')return;if(pianoFits()!==pianoWasFit)pianoRender(false);else pianoScrollHint();});
+window.addEventListener?.('resize',()=>{if(typeof page==='undefined'||page!=='piano')return;if(pianoFits()!==pianoWasFit)pianoRender(false);else pianoScrollHint();});
 function pianoRender(keepScroll=true){
  if(page!=='piano')return;
  const old=$('#pianoScroll'),scroll=old&&keepScroll?old.scrollLeft:0;$('#view').innerHTML=pianoPage();

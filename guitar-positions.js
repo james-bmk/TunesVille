@@ -294,15 +294,18 @@ function gcChangesView(){
  const edit=gpSource==='mine'?fold('gc-edit',gsT('Change the chords','Đổi hợp âm'),`<p class="small">${gsT('Pick a root and type, then add it.','Chọn nốt gốc và loại rồi thêm vào.')}</p><div class="gs-pick">${gsSelect('gcRoot',gsT('Root','Nốt gốc'),gsRootItems(),gcRoot,"gcSet('root',this.value)")}${gsSelect('gcQ',gsT('Chord type','Loại hợp âm'),[...gsCommon,...gsMore].map(q=>[q,gsQLabel(q)]),gcQuality,"gcSet('quality',this.value)")}</div><div class="actions"><button type="button" class="btn secondary" onclick="gcAdd()" ${gcSeq.length>=8?'disabled':''}>${gsT('Add chord','Thêm hợp âm')}</button><button type="button" class="btn ghost" onclick="gcRemove()" ${gcSeq.length<2?'disabled':''}>${gsT('Remove selected','Bỏ hợp âm đang chọn')}</button></div>`):'';
  if(!chords.length)return top+`<p class="notice" role="status">${escapeHTML(data.problem||gsT('There are no chords here yet.','Chưa có hợp âm nào.'))}</p>${edit}</section>`;
  const c=chords[gpStep],v=plan.path[gpStep],entry=plan.entries[gpStep],ranked=gpRanked(current),kept=flOwn(gpPrefs.locks,entry.key);
- const chips=chords.map((x,i)=>gsBtn(`<b>${escapeHTML(x.label)}</b><small>${plan.path[i]?(plan.path[i].open?gsT('open','mở'):gsT('fr ','ngăn ')+gpHand(plan.path[i])):'–'}</small>`,'gpSelect('+i+')',i===gpStep,'data-gs-key="step'+i+'"')).join('');
+ // Every chord of the progression is on screen in playing order, so nothing needs to be pressed while playing.
+ const sheet=chords.map((x,i)=>{
+  const shape=plan.path[i],where=shape?gpPositionName(shape):gsT('No playable shape.','Không có thế bấm được.');
+  return `<button type="button" class="gp-chord${i===gpStep?' on':''}" data-gs-key="step${i}" aria-pressed="${i===gpStep}" onclick="gpSelect(${i})"><span class="gp-chord-head"><b>${i+1}. ${escapeHTML(x.label)}</b><small>${escapeHTML(where)}</small></span>${shape?gsDiagram(x,shape):''}</button>`;
+ }).join('');
  const notes=v?gpTradeoffs(c,v,entry):[gsT('No playable shape for '+c.label+' with these notes. It is left out rather than shown incomplete.','Không có thế bấm được cho '+c.label+' với đủ các nốt. Hợp âm này được bỏ trống thay vì hiển thị thiếu.')];
  const move=v&&next!==null&&plan.path[next]?gsT('To '+chords[next].label+': ','Sang '+chords[next].label+': ')+gpAdvice(v,plan.path[next]):'';
  const alternatives=v?ranked.map((x,i)=>`<li class="gp-option${x===v?' on':''}">${gsDiagram(c,x)}<div><p><b>${i+1}. ${x===v?gsT('Selected','Đang chọn'):gsT('Option','Lựa chọn')}</b></p><p class="small">${escapeHTML(gpFacts(c,prev!==null?plan.path[prev]:null,x))}</p><div class="actions"><button type="button" class="btn ghost smallbtn" onclick="gpHear('${gpId(x)}')">${gsT('Hear','Nghe')}</button><button type="button" class="btn secondary smallbtn" data-gs-key="use${i}" aria-pressed="${x===v}" onclick="gpUse('${gpId(x)}')">${gsT('Use this shape','Dùng thế này')}</button></div></div></li>`).join(''):'';
  return top+`
  ${data.problem?`<p class="notice" role="status">${escapeHTML(data.problem)}</p>`:''}
  ${data.trimmed?`<p class="small">${gsT('Only the first 200 chords are used.','Chỉ dùng 200 hợp âm đầu tiên.')}</p>`:''}
- <div class="gs-chips gp-chips" role="group" aria-label="${gsT('Your chords','Hợp âm của bạn')}">${chips}</div>
- <div class="gs-pair">${gpFigure(c,v,gsT('Now','Hiện tại'))}${next!==null?gpFigure(chords[next],plan.path[next],gsT('Next','Tiếp theo')):''}</div>
+ <div class="gp-sheet" role="group" aria-label="${gsT('Your chords','Hợp âm của bạn')}">${sheet}</div>
  ${move?`<p>${escapeHTML(move)}</p>`:''}
  ${notes.map(n=>`<p class="small">${escapeHTML(n)}</p>`).join('')}
  ${v?`${ranked.length>1?`<div class="gs-stepper"><button type="button" class="btn secondary" data-gs-key="gp-prev" onclick="gpShapeStep(-1)">${gsT('Previous shape','Thế trước')}</button><span>${ranked.indexOf(v)+1} / ${ranked.length}</span><button type="button" class="btn secondary" data-gs-key="gp-next" onclick="gpShapeStep(1)">${gsT('Next shape','Thế sau')}</button></div>`:''}`:''}
