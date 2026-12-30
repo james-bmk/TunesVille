@@ -135,12 +135,12 @@ function bfFromBuilder(){
 }
 function bfFromSong(){
  const s=songCurrent();if(!s)return;
- const all=songTokens(parseSongChart(s.chart)).map(t=>transposeSongChord(t.raw,songTranspose));
+ const all=songTokens(parseSongChart(s.chart)).map(t=>transposeSongChord(t.raw,songTranspose+loadSongCapo(s.id)));
  if(all.length<2){toast(bfT('This song needs at least two chords.','Bài hát cần ít nhất hai hợp âm.'));return}
  const start=Math.floor(Math.min(songActive,all.length-2)/31)*31,part=all.slice(start,start+32);
  if(!bfApply(part.join(' | '),String(s.title||bfT('Songbook','Bài hát')),songActive-start)){toast(bfT('Cannot read this song progression.','Không đọc được vòng hợp âm bài này.'));return}
  bf.bpm=Math.max(40,Math.min(220,Number(songBpm)||80));bf.beats=songBeat===3?3:4;
- const songKey=parseSongChord(transposeSongChord(s.key,songTranspose));if(songKey){bf.key=songKey.pc;bf.mode=songKey.q==='m'?'minor':'major';}
+ const songKey=parseSongChord(transposeSongChord(s.key,songTranspose+loadSongCapo(s.id)));if(songKey){bf.key=songKey.pc;bf.mode=songKey.q==='m'?'minor':'major';}
  // Song key can be unreliable; keep it editable.
  bfPersist();bfgOpenClassic();go('bassfill')
 }

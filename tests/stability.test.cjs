@@ -2868,3 +2868,19 @@ test('power chords keep the written names in the words sheet and on separate car
  assert.deepEqual(names(words,/data-ga-chord="\d+"[^>]*>([^<]*)</g),['C → C5','Cm → C5','C5','C → C5']);
  assert.deepEqual(names(sheet,/<b>([^<]*)<\/b>/g),['C → C5','Cm → C5','C5']);
 });
+test('a song capo keeps guitar shapes, raises what sounds, and gives bass and piano the sounding chords',()=>{
+ const {run,storage}=gaBoot();
+ run("window.scrollTo=()=>{};userSongs.push({id:'cp',title:'Capo',artist:'',key:'C',bpm:80,beats:4,chart:'| C | Am | F | G |'});saveSongCapo('cp',3);gaOpen('song:cp');gaBuild()");
+ assert.equal(storage['fretlab-song-capo-v1-cp']??run("localStorage.getItem('fretlab-song-capo-v1-cp')"),'3');
+ const names=code=>run(code+".chords.map(x=>x.label).join(' ')");
+ assert.equal(names('gaSong'),'C Am F G');
+ assert.equal(names("bsRead('song:cp',{})"),'E♭ Cm A♭ B♭');
+ run("var heard=[];playNote=m=>heard.push(m);gaVoice(gaLine.events[0],1,0)");
+ assert.deepEqual(run('heard.slice()'),run('gaLine.events[0].notes.map(n=>n.midi+3)'));
+ run("songSelect('cp');setSongInstrument('guitar')");
+ assert.equal(run('songCurrentChord().label'),'C');
+ run("songInstrument='piano'");
+ assert.equal(run('songCurrentChord().label'),'E♭');
+ run("saveSongCapo('cp',99);saveSongCapo('cp',-1)");assert.equal(run("loadSongCapo('cp')"),3);
+ run("saveSongCapo('cp',0)");assert.equal(names("bsRead('song:cp',{})"),'C Am F G');
+});

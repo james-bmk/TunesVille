@@ -128,8 +128,8 @@ const gaStoreId=id=>id==='manual'?'gaccompany-manual':id==='picked'?'gaccompany-
 const gaPickedChart=()=>'| '+gcSeq.map(s=>gsChord(s.pc,s.q).label).join(' | ')+' |';
 function gaData(){
  const id=gaS.id||gaPrefs.source,typed=id==='manual'||id==='picked';
- const data=bsRead(typed?'manual':id,{transpose:gaS.transpose,meter:typed?null:gaS.meter,bpm:gaS.bpm,chart:id==='picked'?gaPickedChart():gaPrefs.chart,chartMeter:gaPrefs.meter,key:-1,store:gaStoreId(id)});
- return {...data,id,store:data.store||gaStoreId(id)};
+ const data=bsRead(typed?'manual':id,{transpose:gaS.transpose,meter:typed?null:gaS.meter,bpm:gaS.bpm,chart:id==='picked'?gaPickedChart():gaPrefs.chart,chartMeter:gaPrefs.meter,key:-1,store:gaStoreId(id),shapes:true});
+ return {...data,capo:id.startsWith('song:')?loadSongCapo(id.slice(5)):0,id,store:data.store||gaStoreId(id)};
 }
 // Power chords replace a chord only when asked, only for rock patterns, and only where the chord has a
 // plain fifth and no slash bass.
@@ -213,7 +213,7 @@ function gaVoice(e,spt,when,from=e.at){
  e.notes.forEach((n,i)=>{
   const left=(e.at+n.len-from)*spt-i*gap;if(left<=0)return;
   // Muted strokes are a short chop and palm muting a short, dull note.
-  playNote(n.midi,Math.min(muted?.05:palm?.16:3,left),'guitar',gaLoud[e.token]||.11,when+i*gap,muted?1100:palm?900:undefined);
+  playNote(n.midi+(gaSong?.capo||0),Math.min(muted?.05:palm?.16:3,left),'guitar',gaLoud[e.token]||.11,when+i*gap,muted?1100:palm?900:undefined);
  });
 }
 const gaClick=(accent,when)=>{const stop=clickSound(accent,when);if(stop)gaClicks.add({stop,when});};
@@ -298,7 +298,7 @@ function gaHearChord(){
  gaSilence();gaState='stopped';gaAt=0;gaLight(null);
  const v=gaShapes?.path[gaS.sel];
  if(v){
-  audio();gsStrum(v);
+  audio();gsStrum(v,false,0,gaSong.capo||0);
   gaPreview=setTimeout(()=>{gaPreview=null;gaButtons();gaStatus(gsT('Ready.','Sẵn sàng.'));},1800);
  }
  gaButtons();gaStatus(v?gsT('Playing this chord.','Đang phát hợp âm này.'):gsT('Ready.','Sẵn sàng.'));
@@ -400,6 +400,10 @@ function gaTranspose(delta){
   const song=songAll().find(s=>'song:'+s.id===gaSong.id);
   if(song){songTranspose=gaS.transpose;saveSongTranspose(song);}
  },'#ga-transpose-'+(delta<0?'down':'up'));
+}
+function gaSetCapo(value){
+ if(gaOutdated()||!gaSong.id.startsWith('song:'))return;
+ gaApply(()=>saveSongCapo(gaSong.id.slice(5),value),'#ga-capo',true);
 }
 function gaSource(value){
  if(!gaOwnSource(value))return;
@@ -585,7 +589,7 @@ function gaccompanyPage(){
  const chip=i=>{const on=i===now.chord;return '<button type="button" class="song-chord-chip'+state(on,i===now.next,out(i))+'" data-ga-chord="'+i+'"'+current(on)+' onclick="gaJump('+i+')">'+escapeHTML(gaName(i))+'</button>';};
  const words=gaWordsSheet(chip);
  const controls='<div class="ga-controls">'+picker+gaField('pattern',t('Style and pattern','Phong cách và kiểu đệm'),"gaSet('pattern',this.value)",gaPatternOptions())+'<div class="field ga-bpm"><label for="ga-bpm">BPM</label><input id="ga-bpm" type="number" min="30" max="240" value="'+data.bpm+'" onchange="gaSet(\'bpm\',this.value)"></div></div>'+
-  '<p class="small ga-how">'+t(...pattern.how)+'</p>'+(pattern.power?gaCheck('power',t('Play power chords (root and 5th, no 3rd)','Đánh power chord (gốc và quãng 5, bỏ quãng 3)')):'');
+  '<p class="small ga-how">'+t(...pattern.how)+'</p>'+(id.startsWith('song:')?'<div class="ga-capo">'+gaField('capo','Capo','gaSetCapo(this.value)',opts([0,1,2,3,4,5,6,7,8,9,10,11].map(v=>[v,v?String(v):t('None','Không')]),data.capo))+(data.capo?'<p class="small" role="status">'+t('Capo on fret '+data.capo+'. The diagrams are the shapes you play; they sound '+data.capo+' semitones higher.','Kẹp capo ngăn '+data.capo+'. Sơ đồ là thế tay, tiếng phát ra cao hơn '+data.capo+' nửa cung.')+'</p>':'')+'</div>':'')+(pattern.power?gaCheck('power',t('Play power chords (root and 5th, no 3rd)','Đánh power chord (gốc và quãng 5, bỏ quãng 3)')):'');
  const transport='<div class="bs-bar"><button type="button" id="ga-play" class="btn" onclick="gaToggle()">'+t('Play','Phát')+'</button><button type="button" id="ga-stop" class="btn secondary" onclick="gaStop()"'+(gaState==='stopped'&&gaPreview===null?' disabled':'')+'>'+t('Stop','Dừng')+'</button><p id="gaStatus" class="small" role="status">'+(gaState==='paused'?t('Paused.','Đã tạm dừng.'):t('Ready.','Sẵn sàng.'))+'</p></div>';
  const notes=[],estimated=chords.filter(x=>!x.known).length;
  if(line.bar.adapted&&!line.bar.edited)notes.push(gaAdaptText(data.meter));

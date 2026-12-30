@@ -185,6 +185,26 @@ function songSignature(song){
  let h=2166136261;for(let i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619)}
  return text.length+'-'+(h>>>0).toString(36);
 }
+// Capo, per song in its own key. The chart holds the shapes played with the capo on, so guitar views keep them
+// and everything that sounds, or is read by bass and piano, is raised by the capo fret.
+const songCapoKey=id=>'fretlab-song-capo-v1-'+id;
+function loadSongCapo(id){
+ try{const v=Number(localStorage.getItem(songCapoKey(id)));if(Number.isInteger(v)&&v>0&&v<=11)return v}catch{}
+ return 0;
+}
+function saveSongCapo(id,value){
+ const v=Number(value);if(!Number.isInteger(v)||v<0||v>11)return;
+ try{if(v)localStorage.setItem(songCapoKey(id),String(v));else localStorage.removeItem(songCapoKey(id));}catch{toast('The capo could not be saved on this browser.')}
+}
+// What the song page shows: guitar keeps the shapes, the other instruments read the sounding chords.
+const songShift=()=>songTranspose+(songInstrumentMode()==='guitar'?0:loadSongCapo(songSelectedId));
+const songGuitarCapo=()=>songInstrumentMode()==='guitar'?loadSongCapo(songSelectedId):0;
+function setSongCapo(value){stopSong();saveSongCapo(songSelectedId,value);songVoicing=0;const y=scrollY;render();window.scrollTo(0,y)}
+function songCapoField(s){
+ const capo=loadSongCapo(s.id),vi=uiLang==='vi',sounds=transposeSongChord(s.key,songTranspose+capo);
+ const note=!capo?'':songInstrumentMode()==='guitar'?(vi?'Kẹp capo ngăn '+capo+'. Hợp âm là thế tay, tiếng phát ra ở tông '+sounds+'.':'Capo on fret '+capo+'. Chords are the shapes you play; they sound in '+sounds+'.'):(vi?'Đã cộng capo ngăn '+capo+': đây là hợp âm thật.':'Includes the capo on fret '+capo+': these are the sounding chords.');
+ return '<div class="field"><label for="songCapo">Capo</label><select id="songCapo" onchange="setSongCapo(this.value)">'+opts([0,1,2,3,4,5,6,7,8,9,10,11].map(v=>[v,v?String(v):(vi?'Không':'None')]),capo)+'</select></div>'+(note?'<p class="small song-capo-note">'+escapeHTML(note)+'</p>':'');
+}
 function loadSongTranspose(song){
  try{const v=JSON.parse(localStorage.getItem(songTransposeKey(song.id)));if(v&&Number.isInteger(v.t)&&Math.abs(v.t)<=11&&v.sig===songSignature(song))return v.t}catch{}
  return 0;
@@ -588,7 +608,7 @@ function songPianoPlay(c,arpeggio){
  });
 }
 
-function songCurrentChord(){const s=songCurrent();if(!s)return null;const tokens=songTokens(parseSongChart(s.chart));const active=tokens[Math.min(songActive,tokens.length-1)];return active?parseSongChord(transposeSongChord(active.raw,songTranspose)):null}
+function songCurrentChord(){const s=songCurrent();if(!s)return null;const tokens=songTokens(parseSongChart(s.chart));const active=tokens[Math.min(songActive,tokens.length-1)];return active?parseSongChord(transposeSongChord(active.raw,songShift())):null}
 function songShape(c){let shapes=songInstrumentMode()==='guitar'?songGuitarVoicings(c):songBassVoicings(c);songVoicing=Math.min(songVoicing,Math.max(0,shapes.length-1));return {shapes,shape:shapes[songVoicing]}}
 function songDiagram(c,shape){
  const instrument=songInstrumentMode(),t=tuning[instrument],n=t.length,pts=instrument==='guitar'?shape.positions.map((f,s)=>({s,f})).filter(p=>p.f>=0):shape.seq;
@@ -607,7 +627,7 @@ function songDiagram(c,shape){
   }
  }return h+'</div></div>';
 }
-function songNote(s,f,el){const instrument=songInstrumentMode();playNote(tuning[instrument][s]+f,.75,instrument,.2);el.classList.add('song-note-played');setTimeout(()=>el.classList.remove('song-note-played'),400)}
+function songNote(s,f,el){const instrument=songInstrumentMode();playNote(tuning[instrument][s]+f+songGuitarCapo(),.75,instrument,.2);el.classList.add('song-note-played');setTimeout(()=>el.classList.remove('song-note-played'),400)}
 function songInspector(){
  const c=songCurrentChord();if(!c)return '<p>No chord selected.</p>';const instrument=songInstrumentMode();
  const notesHtml=c.pcs.map((p,i)=>`<div class="song-tone ${p===c.pc?'root-tone':''}"><strong>${escapeHTML(songSpell(c,p))}</strong><small>${escapeHTML(c.labels[i])}</small></div>`).join('');
@@ -630,10 +650,10 @@ function setSongVoicing(i){stopSong();songVoicing=Number(i);if(songInstrumentMod
 function playSongGuide(arpeggio=false){
  const c=songCurrentChord();if(!c)return;const instrument=songInstrumentMode();audio();stopSequence();pianoStop(false);if(instrument==='piano'){songPianoPlay(c,arpeggio);return;}const {shape}=songShape(c);if(!shape)return;
  if(instrument==='guitar'){const played=shape.positions.map((f,s)=>f>=0?tuning.guitar[s]+f:null).filter(m=>m!==null);
-  played.forEach((m,i)=>seqTimers.push(setTimeout(()=>playNote(m,arpeggio?1.1:1.5,'guitar',.13),i*(arpeggio?260:24))));
+  played.forEach((m,i)=>seqTimers.push(setTimeout(()=>playNote(m+songGuitarCapo(),arpeggio?1.1:1.5,'guitar',.13),i*(arpeggio?260:24))));
  }else{const played=arpeggio?shape.seq:[shape.seq[0]];played.forEach((p,i)=>seqTimers.push(setTimeout(()=>playNote(tuning.bass[p.s]+p.f,.7,'bass',.24),i*360)))}
 }
-function songChordChip(t){return `<button class="song-chord-chip ${t.index===songActive?'active':''}" data-song-chord="${t.index}" onclick="chooseSongChord(${t.index})" aria-pressed="${t.index===songActive}">${escapeHTML(transposeSongChord(t.raw,songTranspose))}</button>`}
+function songChordChip(t){return `<button class="song-chord-chip ${t.index===songActive?'active':''}" data-song-chord="${t.index}" onclick="chooseSongChord(${t.index})" aria-pressed="${t.index===songActive}">${escapeHTML(transposeSongChord(t.raw,songShift()))}</button>`}
 function renderSongSections(parsed){
  return parsed.sections.map((section,i)=>`<section class="song-section"><h3>${escapeHTML(section.name)}</h3>${section.lines.map(line=>{
   if(line.kind==='bars')return `<div class="song-bar-line">${line.bars.map(bar=>`<div class="song-bar">${bar.map(songChordChip).join('')}</div>`).join('')}</div>`;
@@ -643,11 +663,11 @@ function renderSongSections(parsed){
  }).join('')}</section>`).join('');
 }
 function songDetailPage(){
- const s=songCurrent(),parsed=parseSongChart(s.chart);songActive=Math.max(0,Math.min(songActive,parsed.count-1));let own=userSongs.some(u=>u.id===s.id),key=transposeSongChord(s.key,songTranspose);
+ const s=songCurrent(),parsed=parseSongChart(s.chart);songActive=Math.max(0,Math.min(songActive,parsed.count-1));let own=userSongs.some(u=>u.id===s.id),key=transposeSongChord(s.key,songShift());
  return `<div class="song-back"><button class="btn ghost smallbtn" onclick="songHome()">All songs</button>${own?`<div class="actions"><button class="btn ghost smallbtn" data-song-id="${escapeHTML(s.id)}" onclick="editSong(this.dataset.songId)">Edit song</button><button class="btn danger smallbtn" onclick="deleteSong()">Delete</button></div>`:''}</div>
  ${parsed.warnings.length?'<p class="song-unread small" role="status">'+(uiLang==='vi'?'Chưa đọc được một số hợp âm.':'Some chords could not be read.')+'\n'+escapeHTML(chordProblems(parsed.warnings))+'</p>':''}
  <header class="song-title-row"><div><h1>${escapeHTML(s.title)}</h1><p>${s.artist?escapeHTML(s.artist)+' · ':''}${escapeHTML(s.style||'Custom song')}</p>${safeAnySongSource(s.sourceUrl)?'<a class="song-source-link" target="_blank" rel="noopener noreferrer" href="'+escapeHTML(safeAnySongSource(s.sourceUrl))+'">Source: '+escapeHTML(sourceNameForURL(s.sourceUrl))+'</a>':''}${s.importKind==='chorddata'?'<p class="small">Chordonomicon (Kantarelis et al., 2024 · CC BY-NC 4.0) — <a href="https://arxiv.org/abs/2410.22046" target="_blank" rel="noopener noreferrer">paper</a>. Chord sequence, not verified timing.</p>':''}</div><span class="tag">${escapeHTML(s.level||'Custom')}</span></header>
- <section class="card song-transport">${songInstrumentPicker()}<div class="song-transport-grid"><button class="btn" id="songPlayBtn" onclick="toggleSongPractice()">${songPlaying?'Pause':'Start practice'}</button><div class="field"><label>Key / transpose</label><div class="song-transpose"><button class="btn ghost smallbtn" onclick="transposeSong(-1)" aria-label="Transpose down">−</button><strong id="songKeyDisplay">${escapeHTML(key)}<small>${songTranspose>0?'+':''}${songTranspose} st</small></strong><button class="btn ghost smallbtn" onclick="transposeSong(1)" aria-label="Transpose up">+</button></div></div></div>
+ <section class="card song-transport">${songInstrumentPicker()}<div class="song-transport-grid"><button class="btn" id="songPlayBtn" onclick="toggleSongPractice()">${songPlaying?'Pause':'Start practice'}</button><div class="field"><label>Key / transpose</label><div class="song-transpose"><button class="btn ghost smallbtn" onclick="transposeSong(-1)" aria-label="Transpose down">−</button><strong id="songKeyDisplay">${escapeHTML(key)}<small>${songTranspose>0?'+':''}${songTranspose} st</small></strong><button class="btn ghost smallbtn" onclick="transposeSong(1)" aria-label="Transpose up">+</button></div></div>${songCapoField(s)}</div>
  <div class="actions"><button class="btn secondary" onclick="paFromSong()">Accompany on piano</button><button class="btn secondary" onclick="bsFromSong()">Play along on bass</button><button class="btn secondary" onclick="gpFromSong()">Guitar chord positions</button><button class="btn secondary" onclick="gaFromSong()">Accompany on guitar</button></div>
  ${fold('song-playback','Playback settings',`<div class="controlrow"><div class="field"><label for="songBpm">Practice BPM</label><input id="songBpm" type="number" min="30" max="240" value="${songBpm}" onchange="updateSongBpm(this.value)"></div><div class="field"><label for="songBeat">Beats per bar</label><select id="songBeat" onchange="setSongBeat(this.value)">${opts([2,3,4,5,6,7,8],songBeat)}</select></div></div><label class="song-loop-label"><input type="checkbox" ${songLoop?'checked':''} onchange="songLoop=this.checked"> Loop</label><p class="small">Simple chord-reference audio, not the original recording. Follow highlighted chords in time.</p><div class="actions"><button class="btn secondary" onclick="bfFromSong()" ${parsed.count<2?'disabled':''}>Build bass fills</button></div>`)}</section>
  <div class="song-workspace"><section class="card song-chart" id="song-chart-panel"><div class="song-chart-top"><div><h2>Chord sheet</h2><p>Tap a chord to see how to play it on your chosen instrument.</p></div><span class="song-position" id="songPosition">${songActive+1}/${parsed.count}</span></div><div class="song-chart-body">${renderSongSections(parsed)}</div>${parsed.count>1?'<div class="song-chart-footer"><button class="btn secondary" onclick="stepSong(-1)">Previous chord</button><button class="btn secondary" onclick="stepSong(1)">Next chord</button></div>':''}<p class="small" style="margin-top:12px">${escapeHTML(s.description||'Your own chord chart.')}</p></section>

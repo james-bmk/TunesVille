@@ -564,7 +564,7 @@ function paPage(){
   '<div class="bs-strip" role="group" aria-label="'+t('Chord progression','Vòng hợp âm')+'">'+strip+'</div>'+
   '<section class="card pa-stage" id="paStage" data-n="'+segment+'">'+paStage(segment)+'</section>'+transport+
   (notes.length?'<div class="bs-notice" role="note">'+notes.map(x=>'<p class="small">'+x+'</p>').join('')+'</div>':'')+
-  '<section class="card pa-more"><p class="small pa-about">'+about+data.meter+' '+t('beats per bar','phách mỗi ô')+'</p>'+compare+pedal+settings+timing+'</section></div>';
+  '<section class="card pa-more"><p class="small pa-about">'+about+data.meter+' '+t('beats per bar','phách mỗi ô')+(data.capo?' · '+t('includes capo ','đã cộng capo ngăn ')+data.capo:'')+'</p>'+compare+pedal+settings+timing+'</section></div>';
 }
 // A rotation or resize changes how many keys fit.
 let paWasNarrow=null;
