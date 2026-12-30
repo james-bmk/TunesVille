@@ -2468,3 +2468,74 @@ test('labels: bass positions say "fret", one-item steppers are hidden and counts
  run("userSongs=[{id:'one',title:'One',artist:'',key:'C',bpm:80,beats:4,chart:'| C |'}];songSelectedId='one';songActive=0");
  assert.doesNotMatch(run('songDetailPage()'),/Previous chord/);
 });
+
+// ---------- Phase 5A review fixes ----------
+test('chord input: bare symbols beside bracketed ones are read or reported, never dropped',()=>{
+ const {run}=boot();
+ const read=text=>run(`(()=>{const c=bsTypedChords(${JSON.stringify(text)},4);return [c.chords.map(x=>x.raw).join(),c.unreadable.join()].join(';')})()`);
+ assert.equal(read('[C] Am [G]'),'C,Am,G;');
+ assert.equal(read('[C] Hm [G]').split(';')[1],'Hm');
+ assert.equal(read('| [C] Am | [G] F |'),'C,Am,G,F;');
+ assert.equal(read('[C] [Am] [G]'),'C,Am,G;');
+ assert.equal(read('[Am G] F'),'Am,G,F;');
+ assert.equal(read('[C maj7] Am'),'Cmaj7,Am;');
+ assert.equal(read('# Verse\n[Verse]\n[C] Am'),'C,Am;');
+ assert.equal(read('[C] hello [G]').split(';')[1],'hello');
+ assert.match(run("bsTypedProblem(bsTypedChords('[C] Hm [G]',4),4,x=>x)"),/Hm:/);
+ assert.equal(run("bsRead('manual',{chart:'[C] Am [G]',chartMeter:4,key:-1}).chords.map(c=>c.label).join()"),'C,Am,G');
+ assert.match(run("bsRead('manual',{chart:'[C] Hm [G]',chartMeter:4,key:-1}).problem"),/Hm:/);
+});
+test('songs: practice tempo and beats per bar stay after a reload, without changing the song',()=>{
+ const a=boot(),{run}=a;
+ run("globalThis.song=songAll()[0];songSelect(song.id);document.querySelector=()=>({value:''});updateSongBpm(96);setSongBeat(3)");
+ const id=run('song.id'),saved=[run('song.bpm'),run('song.beats')];
+ const b=boot({},a.storage);b.run(`songSelect(${JSON.stringify(id)})`);
+ assert.equal(b.run('[songBpm,songBeat].join()'),'96,3');
+ assert.equal(b.run('[songCurrent().bpm,songCurrent().beats].join()'),saved.join());
+ assert.equal(a.storage.has('fretlab-songbook-v1'),false,'the songbook is not rewritten');
+ // A second tab that changes only the tempo keeps the beats chosen in the first.
+ const c=boot({},a.storage);c.run(`songSelect(${JSON.stringify(id)});document.querySelector=()=>({value:''});updateSongBpm(70)`);
+ b.run('songSelect(songSelectedId)');assert.equal(b.run('[songBpm,songBeat].join()'),'70,3');
+ // Damaged values are ignored.
+ const key='fretlab-song-practice-v1-'+id;
+ for(const raw of ['{bad','null','{"bpm":9999,"beats":"x","base":1}']){const d=boot({[key]:raw});d.run(`songSelect(${JSON.stringify(id)})`);assert.equal(d.run('[songBpm,songBeat].join()'),saved.join(),raw);}
+});
+test('songs: an edited song uses its new saved tempo, not an older practice tempo',()=>{
+ const song={id:'my-1',title:'T',chart:'| C | G |',bpm:80,beats:4},a=boot({'fretlab-songbook-v1':JSON.stringify([song])});
+ a.run("songSelect('my-1');document.querySelector=()=>({value:''});updateSongBpm(96)");
+ a.storage.set('fretlab-songbook-v1',JSON.stringify([{...song,bpm:120}]));
+ const b=boot({},a.storage);b.run("songSelect('my-1')");assert.equal(b.run('songBpm'),120);
+});
+test('navigation: the chosen song chord comes back through Back and Forward, also after a reload',()=>{
+ const session=new Map(),t=navBoot({},'',null,session),{run}=t;
+ t.do("go('songs');globalThis.song=songAll()[0].id;openSong(song);chooseSongChord(3)");
+ t.do('songHome()');t.forward();assert.equal(run('songSelectedId'),run('song'));assert.equal(run('songActive'),3,'after All songs and Forward');
+ t.do("globalThis.other=songAll()[1].id;songHome();openSong(other);chooseSongChord(1)");
+ const reloaded=navBoot({},t.hash(),t.storage,session);
+ assert.equal(reloaded.run('songActive'),1);
+ t.do('songHome()');t.back();
+ t.do('openSong(song)');assert.equal(run('songActive'),0,'opening from the list still starts at the first chord');
+});
+test('navigation: the practice chord on the three play pages survives leaving and Back',()=>{
+ for(const [p,prefix] of [['bassplay','bs'],['accompany','pa'],['gaccompany','ga']]){
+  const t=navBoot(),{run}=t;
+  t.do(`go('${p}')`);run(`${prefix}Build();${prefix}Jump(2)`);assert.equal(run(prefix+'S.sel'),2,p);
+  t.do("go('theory')");t.back();assert.equal(run('page'),p);assert.equal(run(prefix+'S.sel'),2,p+' after Back');
+  t.forward();t.back();assert.equal(run(prefix+'S.sel'),2,p+' after Forward and Back');
+ }
+});
+test('navigation: Forward reopens the right song editor from saved text only',()=>{
+ const song={id:'my-1',title:'Mine',chart:'| C | G |',bpm:80,beats:4},t=navBoot({'fretlab-songbook-v1':JSON.stringify([song])}),{run,ctx}=t;
+ t.do("go('songs');openSong('my-1');editSong('my-1')");assert.match(t.hash(),/\/songs\/my-1\/edit$/);
+ t.back();assert.equal(run('songEditing'),false);assert.equal(run('songSelectedId'),'my-1');
+ t.forward();assert.equal(run('songEditing'),true);assert.equal(run('songEditId'),'my-1');assert.match(t.app.innerHTML,/\| C \| G \|/);
+ // Discarding typed text and going Forward again shows the saved chart.
+ const field={value:'| D |',defaultValue:'| C | G |'};ctx.document.querySelectorAll=s=>s.includes('input')?[field]:[];run('uiConfirm=()=>true');
+ t.back();ctx.document.querySelectorAll=()=>[];t.forward();assert.equal(run('songEditId'),'my-1');assert.doesNotMatch(t.app.innerHTML,/\| D \|/);
+ // A new song, also the import form, comes back as itself.
+ t.back();t.do('songHome()');t.do('editSong()');t.back();t.forward();assert.equal(run('[songEditing,songEditId,songImportNew].join()'),'true,,false');
+ t.back();t.do('openSongUrlImport()');t.back();t.forward();assert.equal(run('[songEditing,songEditId,songImportNew].join()'),'true,,true');
+ // A reload stays in the editor; a deleted song falls back to the list.
+ assert.equal(navBoot({'fretlab-songbook-v1':JSON.stringify([song])},'#/guitar/songs/my-1/edit').run('[songEditing,songEditId].join()'),'true,my-1');
+ const gone=navBoot({},'#/guitar/songs/my-1/edit');assert.equal(gone.run('[page,songEditing,songSelectedId].join()'),'songs,false,');assert.equal(gone.hash(),'#/guitar/songs');
+});

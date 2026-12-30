@@ -281,7 +281,7 @@ function gaStop(){
  gaLight(null);gaButtons();if(!previewing)gaShow(0);gaStatus(gsT('Ready.','Sẵn sàng.'));
 }
 // Called when the page is left: nothing keeps sounding, and the song's saved key is read again next time.
-function gaLeave(){gaStop();gaS.fresh=true;}
+function gaLeave(){const sel=gaS.sel;gaStop();gaS.sel=sel;gaS.fresh=true;}
 function gaToggle(){
  if(gaState==='playing'){gaPause();return;}
  gaStart(gaState==='paused'?gaAt:gaLine.segments[Math.max(0,gaS.sel-gaLine.from)]?.start||0);

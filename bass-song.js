@@ -60,7 +60,7 @@ function bsChartChords(chart,meter,verified=true){
  return {chords:out,unreadable:parsed.warnings,crowded};
 }
 // Typed chords hold no lyrics, so every symbol that cannot be read is reported.
-const bsTypedChords=(chart,meter)=>({...bsChartChords(chart,meter),unreadable:typedChordErrors(chart)});
+const bsTypedChords=(chart,meter)=>({...bsChartChords(typedChordText(chart),meter),unreadable:typedChordErrors(chart)});
 const bsTypedProblem=(check,meter,t)=>check.crowded.length?bsCrowded(check.crowded,meter):check.unreadable.length?t('Check these chords.','Kiểm tra các hợp âm.')+'\n'+chordProblems(check.unreadable):t('Type at least one chord, for example C G Am F.','Hãy gõ ít nhất một hợp âm, ví dụ C G Am F.');
 const bsCrowded=(bars,meter)=>bfT('Too many chords in one bar. A '+meter+'-beat bar holds '+meter*2+' at most (half a beat each). Split it with |: ','Quá nhiều hợp âm trong một ô nhịp. Ô '+meter+' phách chứa tối đa '+meter*2+' hợp âm (mỗi hợp âm nửa phách). Hãy tách bằng dấu |: ')+bars[0].slice(0,80);
 function bsStored(id){
@@ -275,7 +275,7 @@ function bsToggle(){
 document.addEventListener?.('visibilitychange',()=>{if(document.hidden&&bsState==='playing')bsPause()});
 
 // Called when the page is left: the song's saved key may change elsewhere, so it is read again next time.
-function bsLeave(){bsStop();bsS.fresh=true;}
+function bsLeave(){const sel=bsS.sel;bsStop();bsS.sel=sel;bsS.fresh=true;}
 
 // Redraws the page when its chords or saved timing have changed, keeping chords still being typed.
 function bsRefresh(shown=bsSong){
