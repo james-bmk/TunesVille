@@ -2620,7 +2620,7 @@ test('piano: a phone keyboard starts at the lowest note of an inversion, and say
 test('Home lists beginner problems whose suggestions open the right tool, instrument and tab',()=>{
  const {run}=boot();
  const count=run('helpProblems.length');assert.ok(count>=8);
- const home=run('home()');assert.match(home,/What are you stuck on\?/);assert.doesNotMatch(home,/<details[^>]* open/);
+ const home=run('home()');assert.match(home,/What are you stuck on\?/);assert.equal(run('helpProblems.filter(([id])=>helpArt[id]).length'),count);assert.equal(home.split('class="help-art" aria-hidden="true"').length-1,count);assert.doesNotMatch(home,/<details[^>]* open/);
  for(let i=0;i<count;i++)for(let n=0;n<run(`helpProblems[${i}][2].length`);n++){
   const [w,p,text,tab]=JSON.parse(run(`JSON.stringify(helpProblems[${i}][2][${n}])`));
   run(`go('today');helpGo(${i},${n})`);assert.equal(run('page'),p,i+':'+n);

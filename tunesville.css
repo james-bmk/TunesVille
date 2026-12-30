@@ -44,7 +44,15 @@ h1{font-weight:650;letter-spacing:-.035em}
 .help-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;margin-top:10px}
 .fold.help-item{margin:0;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
 .fold.help-item[open]{border-color:var(--accent)}
-.help-item>summary{min-height:52px;padding:8px 14px}
+.help-item>summary{min-height:72px;padding:10px 14px 10px 10px;gap:14px}
+.help-item>summary:before{order:1;margin-left:auto}
+.help-art{width:52px;height:52px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--card2);border:1px solid var(--line);color:var(--accent)}
+.help-art svg{width:40px;height:40px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.help-art .fill{fill:currentColor;stroke:none}
+.help-item:nth-child(4n+2) .help-art{color:var(--mint)}
+.help-item:nth-child(4n+3) .help-art{color:var(--warn)}
+.help-item:nth-child(4n) .help-art{color:var(--scale)}
+.help-problem{min-width:0}
 .help-item .fold-body{display:block;padding:0 8px 8px}
 .help-tools{display:grid;gap:6px}
 .help-tools .toolcard{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:56px;padding:9px 12px;border-radius:8px;background:var(--card2);text-align:left}

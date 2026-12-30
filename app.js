@@ -116,6 +116,19 @@ const helpProblems=[
  ['bassline','My bass lines sound plain',[['bass','bassfill','Learn fills that lead into the next chord.'],['bass','bassplay','Try different grooves on a song.']]],
  ['ear','I cannot tell notes or chords apart by ear',[[null,'ear','Listen, pick an answer and hear it again.']]]
 ];
+// One small drawing per problem. Decorative only: the words beside it carry the meaning.
+const helpArt={
+ notes:'<path d="M6 14h36M6 24h36M6 34h36M16 9v30M32 9v30"/><circle class="fill" cx="24" cy="24" r="5"/><circle class="fill" cx="11" cy="34" r="3.500"/><circle class="fill" cx="37" cy="14" r="3.500"/>',
+ chord:'<path d="M11 11h26M11 20h26M11 29h26M11 38h26M11 11v27M19.700 11v27M28.300 11v27M37 11v27"/><circle class="fill" cx="19.700" cy="15.500" r="4"/><circle class="fill" cx="28.300" cy="24.500" r="4"/><circle class="fill" cx="11" cy="33.500" r="4"/>',
+ change:'<rect x="5" y="17" width="13" height="14" rx="3"/><rect class="fill" x="30" y="17" width="13" height="14" rx="3"/><path d="M12 12c6-7 18-7 24 0M36 5v7h-7M36 36c-6 7-18 7-24 0M12 43v-7h7"/>',
+ rhythm:'<path d="M11 8v26M5 28l6 6 6-6M24 34V8M18 14l6-6 6 6M37 8v26M31 28l6 6 6-6"/><circle class="fill" cx="11" cy="42" r="2.500"/><circle class="fill" cx="24" cy="42" r="2.500"/><circle class="fill" cx="37" cy="42" r="2.500"/>',
+ song:'<path d="M9 5h21l9 9v29H9zM30 5v9h9M22 34V20l10 3"/><ellipse class="fill" cx="18" cy="34" rx="4.500" ry="3.500"/>',
+ together:'<circle cx="24" cy="16" r="11"/><circle cx="15.500" cy="31" r="11"/><circle cx="32.500" cy="31" r="11"/><circle class="fill" cx="24" cy="26" r="3.500"/>',
+ name:'<path d="M6 8h18l19 19-16 16L8 24z"/><circle class="fill" cx="14" cy="16" r="2.500"/><path d="M22 23c1-5 10-4 9 1-.500 3-4 3-4 6M27 35v.500"/>',
+ neck:'<path d="M4 16h40M4 32h40M10 16v16M19 16v16M28 16v16M37 16v16"/><circle class="fill" cx="14.500" cy="24" r="3.500"/><path d="M18 41h22M34 36l6 5-6 5"/>',
+ bassline:'<path d="M4 38h10v-8h10v-9h10v-9h10M37 6l7 6-7 6"/><circle class="fill" cx="9" cy="38" r="3.500"/><circle class="fill" cx="19" cy="30" r="3.500"/><circle class="fill" cx="29" cy="21" r="3.500"/>',
+ ear:'<path d="M11 18a11 11 0 0 1 22 0c0 7-7 8-7 14a7 7 0 0 1-12 5M17 19a5 5 0 0 1 10 0c0 3-5 4-5 8M38 14c3 4 3 9 0 13M43 9c6 7 6 16 0 23"/>'
+};
 // Tools with tabs open on the one that answers the problem.
 function helpGo(problem,n){
  const [w,p,,tab]=helpProblems[problem][2][n];
@@ -124,7 +137,7 @@ function helpGo(problem,n){
  go(p,w||undefined);
 }
 function helpList(){
- return helpProblems.map(([id,problem,tools],i)=>fold('help-'+id,`<span>${problem}</span>`,`<div class="help-tools">${tools.map(([w,p,text],n)=>`<button type="button" class="toolcard" onclick="helpGo(${i},${n})">${icon(navs.find(x=>x[0]===p)[1])}<span><strong>${w?`<span>${workspaces[w].label}</span> · `:''}<span>${title(p)}</span></strong><small>${text}</small></span>${icon('chevron')}</button>`).join('')}</div>`,'help-item')).join('');
+ return helpProblems.map(([id,problem,tools],i)=>fold('help-'+id,`<span class="help-art" aria-hidden="true"><svg viewBox="0 0 48 48" focusable="false">${helpArt[id]}</svg></span><span class="help-problem">${problem}</span>`,`<div class="help-tools">${tools.map(([w,p,text],n)=>`<button type="button" class="toolcard" onclick="helpGo(${i},${n})">${icon(navs.find(x=>x[0]===p)[1])}<span><strong>${w?`<span>${workspaces[w].label}</span> · `:''}<span>${title(p)}</span></strong><small>${text}</small></span>${icon('chevron')}</button>`).join('')}</div>`,'help-item')).join('');
 }
 function home(){
  const lines={bass:'Fretboard, bass fills and songs.',piano:'Keyboard, chords and two-hand playing.',guitar:'Fretboard, chords and songs.'};
