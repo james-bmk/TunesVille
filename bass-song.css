@@ -46,3 +46,5 @@
  .bs-play-area{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start}
  .bs-play-area .bs-beats{margin-top:0}
 }
+/* Landscape phones wider than 760px keep the bottom tabs, so the Play bar sits above them. */
+@media(orientation:landscape) and (max-height:500px) and (max-width:1100px){.bs-bar{bottom:calc(52px + env(safe-area-inset-bottom))}}

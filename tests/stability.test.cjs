@@ -2776,3 +2776,49 @@ test('a resize before app.js has loaded does not throw',()=>{
  }
  assert.ok(listeners.length>=3);for(const fn of listeners)fn();
 });
+test('accompaniment shows every chord with its shape at once, marking the one playing and the next',()=>{
+ const {run}=gaBoot();
+ run("window.scrollTo=()=>{};gaOpen('city');gaOpen('song:city');gaBuild()");
+ const html=run('gaccompanyPage()'),sheet=html.slice(html.indexOf('class="ga-sheet"'),html.indexOf('id="gaStage"'));
+ const count=run('gaSong.chords.length');assert.ok(count>4);
+ assert.equal((sheet.match(/data-ga-chord="/g)||[]).length,count);
+ assert.equal((sheet.match(/class="gs-diagram"/g)||[]).length,count);
+ assert.equal((sheet.match(/aria-current="true"/g)||[]).length,1);
+ assert.equal((sheet.match(/ ga-next"/g)||[]).length,1);
+ assert.doesNotMatch(run('gaStage(0)'),/gs-diagram/);
+});
+// Just enough of the page to see what Guitar Accompaniment patches and what it redraws.
+function gaDom(t){
+ const view={},cards=[],stage={dataset:{},innerHTML:''},other={textContent:'',focus(){}};let page='';
+ Object.defineProperty(view,'innerHTML',{get:()=>page,set(html){
+  page=html;cards.length=0;
+  for(const [,cls,i,current] of html.matchAll(/<button type="button" class="(gp-chord[^"]*)" data-ga-chord="(\d+)"( aria-current="true")?/g)){
+   const classes=new Set(cls.split(' ')),attrs=current?{'aria-current':'true'}:{};
+   cards.push({classes,attrs,dataset:{gaChord:i},classList:{toggle:(c,on)=>{classes[on?'add':'delete'](c)},add:c=>classes.add(c),remove:c=>classes.delete(c)},setAttribute:(k,v)=>{attrs[k]=v},removeAttribute:k=>{delete attrs[k]},scrollIntoView(){}});
+  }
+  const m=/id="gaStage" data-n="(\d+)">([\s\S]*)<\/section><div class="bs-bar">/.exec(html);stage.dataset.n=m[1];stage.innerHTML=m[2];
+ }});
+ t.ctx.document.querySelector=s=>s==='#view'?view:s==='#gaStage'?stage:s==='#app'?t.app:['#ga-play','#ga-stop','#gaStatus'].includes(s)?other:null;
+ t.ctx.document.querySelectorAll=s=>s==='[data-ga-chord]'?cards:[];
+ const marked=c=>cards.map((x,i)=>x.classes.has(c)?i:-1).filter(i=>i>=0);
+ return {view,stage,seen:()=>({active:marked('active'),next:marked('ga-next'),outside:marked('bs-outside'),current:cards.map((x,i)=>x.attrs['aria-current']?i:-1).filter(i=>i>=0),grid:/<p class="small">([A-G][^ <]*) · /.exec(stage.innerHTML)?.[1]})};
+}
+for(const playing of [false,true])test(`accompaniment: tapping a chord outside the practice range redraws cards and rhythm grid while ${playing?'playing':'stopped'}`,()=>{
+ // Each target is tried from a range that starts on the same segment number as the target lands on, and one that does not.
+ for(const [from,to,target,next] of [[1,2,0,1],[1,2,3,0],[2,3,0,1],[2,3,1,2]]){
+  const t=gaBoot(),dom=gaDom(t);gaFakeAudio(t.run);
+  t.run("window.scrollTo=()=>{};toast=()=>{};gaOpen('manual');gaPrefs.chart='| C | G | Am | F |';gaPrefs.countIn=false;page='gaccompany';gaRender()");
+  t.run(`gaSection('from',${from});gaSection('to',${to})`);
+  assert.deepEqual(dom.seen().outside,[0,1,2,3].filter(i=>i<from||i>to));
+  if(playing)t.run('gaStart()');
+  t.run(`gaJump(${target})`);
+  const what=`range ${from}-${to}, tap ${target}`,label=['C','G','Am','F'][target];
+  assert.deepEqual(dom.seen(),{active:[target],next:[next],outside:[],current:[target],grid:label},what);
+  assert.equal(t.run('gaState'),playing?'playing':'stopped',what);
+  assert.equal(t.run('gaS.from+"/"+gaS.to'),'0/null',what);
+  // What plays is what is drawn: the run starts on the tapped chord, with the shape on its card.
+  if(playing)assert.equal(t.run('gaLine.segments[gaSegmentAt(gaRun.at)].chord'),target,what);
+  assert.equal(t.run(`gaShapes.chords[${target}].label`),label,what);
+  assert.ok(dom.view.innerHTML.includes(t.run(`gsDiagram(gaShapes.chords[${target}],gaShapes.path[${target}])`)),what);
+ }
+});

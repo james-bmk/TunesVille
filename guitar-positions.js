@@ -283,9 +283,6 @@ function gpFromBuilder(){
 
 // ---------- View (the Changes tab of Guitar chords) ----------
 function gpCheck(key,label){return `<label class="check"><input type="checkbox" data-gs-key="gp-${key}" ${gpPrefs[key]?'checked':''} onchange="gpSet('${key}',this.checked)"> ${label}</label>`}
-function gpFigure(c,v,heading){
- return `<figure><figcaption>${heading}: <b>${escapeHTML(c.label)}</b>${v?' · '+escapeHTML(gpPositionName(v)):''}</figcaption>${v?gsDiagram(c,v):`<p class="notice">${gsT('No playable shape.','Không có thế bấm được.')}</p>`}</figure>`;
-}
 function gcChangesView(){
  const level={beginner:gsT('Beginner','Mới học'),intermediate:gsT('Intermediate','Trung cấp'),advanced:gsT('Advanced','Nâng cao')};
  const current=gpCurrent(),{data,plan,next,prev}=current,chords=data.chords;
