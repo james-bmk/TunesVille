@@ -200,6 +200,11 @@ function saveSongCapo(id,value){
 const songShift=()=>songTranspose+(songInstrumentMode()==='guitar'?0:loadSongCapo(songSelectedId));
 const songGuitarCapo=()=>songInstrumentMode()==='guitar'?loadSongCapo(songSelectedId):0;
 function setSongCapo(value){stopSong();saveSongCapo(songSelectedId,value);songVoicing=0;const y=scrollY;render();window.scrollTo(0,y)}
+// Another tab changed or removed the capo of the song open here: what was sounding stops and the chords are redrawn.
+function songCapoChanged(key){
+ if(page!=='songs'||songEditing||!songSelectedId||key!==songCapoKey(songSelectedId))return;
+ stopSong();const y=window.scrollY;render();window.scrollTo(0,y);
+}
 function songCapoField(s){
  const capo=loadSongCapo(s.id),vi=uiLang==='vi',sounds=transposeSongChord(s.key,songTranspose+capo);
  const note=!capo?'':songInstrumentMode()==='guitar'?(vi?'Kẹp capo ngăn '+capo+'. Hợp âm là thế tay, tiếng phát ra ở tông '+sounds+'.':'Capo on fret '+capo+'. Chords are the shapes you play; they sound in '+sounds+'.'):(vi?'Đã cộng capo ngăn '+capo+': đây là hợp âm thật.':'Includes the capo on fret '+capo+': these are the sounding chords.');

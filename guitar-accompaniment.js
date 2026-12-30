@@ -310,7 +310,7 @@ function gaRefresh(shown=gaSong){
  if(page!=='gaccompany'||!shown)return false;
  const fresh=gaData();if(bsVersion(fresh)===bsVersion(shown))return false;
  const field=$('#ga-chart'),typed=field&&field.value.trim()!==gaPrefs.chart?field.value:null;
- gaStop();
+ const sel=gaS.sel;gaStop();gaS.sel=sel;
  if(fresh.sig!==shown.sig){gaS.from=0;gaS.to=null;gaS.sel=0;}
  if(fresh.saved!==shown.saved)gaS.bpm=null;
  gaBuild();gaRender();if(typed!==null&&$('#ga-chart'))$('#ga-chart').value=typed;

@@ -112,7 +112,7 @@ const bsData=()=>bsRead(bsS.id||bsPrefs.source,{transpose:bsS.transpose,meter:bs
 
 // ---------- Newer saves ----------
 // A play page shows chords and saved timing as they were when it was built. These tell whether either has changed since.
-const bsVersion=d=>JSON.stringify([d.id,d.sig,d.record,d.base,d.key,d.mode,!!d.problem]);
+const bsVersion=d=>JSON.stringify([d.id,d.sig,d.record,d.base,d.key,d.mode,!!d.problem,d.capo||0]);
 function bsSyncSource(id,prefs){if(id==='builder')builderStore.sync();else if(id==='manual')prefs.sync();else songbookSync();}
 
 // ---------- Groove and fill planning ----------
@@ -284,7 +284,8 @@ function bsRefresh(shown=bsSong){
  if(page!=='bassplay'||!shown)return false;
  const fresh=bsData();if(bsVersion(fresh)===bsVersion(shown))return false;
  const field=$('#bs-chart'),typed=field&&field.value.trim()!==bsPrefs.chart?field.value:null;
- bsStop();
+ // Stopping moves the selection to the start of the range, so it is put back while the chords are the same.
+ const sel=bsS.sel;bsStop();bsS.sel=sel;
  if(fresh.sig!==shown.sig){bsS.from=0;bsS.to=null;bsS.sel=0;}
  if(fresh.saved!==shown.saved)bsS.bpm=null;
  bsBuild();bsRender();if(typed!==null&&$('#bs-chart'))$('#bs-chart').value=typed;
