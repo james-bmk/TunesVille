@@ -74,7 +74,7 @@ function bfAll(){
  return cs.map((c,i)=>{const j=(i+1)%cs.length;return {c,next:cs[j],notes:bfPlan(c,cs[j],anchors[i],anchors[j],bf)}});
 }
 function bfApply(raw,source='',index=0){
- const p=bfParse(raw);if(!p.ok){bfError=p.reason==='length'?bfT('Enter between 2 and 32 chords.','Nhập từ 2 đến 32 hợp âm.'):bfT('Unsupported chord: ','Hợp âm chưa hỗ trợ: ')+p.bad.join(', ');const node=$('#bfError');if(node)node.textContent=bfError;return false}
+ const p=bfParse(raw);if(!p.ok){bfError=p.reason==='length'?bfT('Enter between 2 and 32 chords.','Nhập từ 2 đến 32 hợp âm.'):bfT('Unsupported chord. ','Hợp âm chưa hỗ trợ. ')+chordProblems(p.bad);const node=$('#bfError');if(node)node.textContent=bfError;return false}
  bfStop(false);bfgSelectedPc=null;bfgSelectedFret=null;bf.chart=raw.trim();bfSource=source;bfSelected=Math.max(0,Math.min(index,p.chords.length-1));bfError='';bfPickerReset();bfPersist();return true;
 }
 

@@ -323,6 +323,7 @@ Play on|Chơi bằng
 Choose a guide and sound for this song.|Chọn nhạc cụ để xem hướng dẫn và nghe âm thanh.
 Tap a chord to see how to play it on your chosen instrument.|Chạm vào hợp âm để xem cách chơi trên nhạc cụ đã chọn.
 Previous chord|Hợp âm trước
+Press Listen first, then choose.|Bấm Nghe trước, rồi mới chọn.
 That song is no longer in this browser.|Bài hát này không còn trong trình duyệt.
 Leave without saving your changes to this song?|Rời đi mà không lưu thay đổi của bài hát này?
 Next chord|Hợp âm tiếp

@@ -406,8 +406,8 @@ function gaSource(value){
  gaOpen(value,{transpose:song?loadSongTranspose(song):0});if(value==='manual')foldState['ga-typed']=true;gaBuild();gaRender('#ga-source');
 }
 function gaTyped(){
- const text=flString($('#ga-chart')?.value,4000).trim(),check=bsChartChords(text,gaPrefs.meter);
- if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#gaChartError');if(node)node.textContent=check.crowded.length?bsCrowded(check.crowded,gaPrefs.meter):gsT('Check these chords: ','Kiểm tra các hợp âm: ')+(check.unreadable.slice(0,5).join(', ')||gsT('none found','không tìm thấy'));return;}
+ const text=flString($('#ga-chart')?.value,4000).trim(),check=bsTypedChords(text,gaPrefs.meter);
+ if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#gaChartError');if(node)node.textContent=bsTypedProblem(check,gaPrefs.meter,gsT);return;}
  if(gaStore.sync()){const field=$('#ga-chart');if(field)field.value=text;bsStale();return;}
  gaStop();gaPrefs.chart=text;gaS.from=0;gaS.to=null;gaS.sel=0;gaSavePrefs();gaBuild();gaRender('#ga-chart');
 }

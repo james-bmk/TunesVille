@@ -46,6 +46,41 @@ function parseSongChord(value){
  const pretty=s=>s.replace(/#/g,'♯').replace(/b/g,'♭');
  return {raw,rootName:pretty(m[1]),pc,q,bass,bassName:m[3]?pretty(m[3]):pretty(m[1]),label:pretty(m[1])+songQualitySuffix(q)+(m[3]?'/'+pretty(m[3]):''),...quality,pcs:quality.ints.map(i=>(pc+i)%12)};
 }
+// Why a symbol cannot be read and what to type instead. Nothing is changed for the person.
+function chordProblem(token){
+ const t=(en,vi)=>uiLang==='vi'?vi:en,raw=String(token).trim().slice(0,40),root=raw.match(/^[A-G][#b♯♭]?/)?.[0];
+ const bare=raw.replace(/[,.;:]+$/,''),capital=raw.replace(/^[a-g]/,x=>x.toUpperCase());
+ if(bare!==raw&&parseSongChord(bare))return t('Remove the punctuation and separate chords with spaces or |.','Bỏ dấu câu và ngăn các hợp âm bằng dấu cách hoặc |.');
+ if(/^[-–—%,.;]+$/.test(raw))return t('This sign is not read. Type each chord; separate them with spaces or |.','Ký hiệu này không được đọc. Hãy gõ từng hợp âm, ngăn bằng dấu cách hoặc |.');
+ if(/^[Hh]/.test(raw))return t('Notes are named A to G. If H means B where you learned, type B.','Tên nốt đi từ A đến G. Nếu nơi bạn học dùng H cho nốt B, hãy gõ B.');
+ if(/^[a-g]/.test(raw)&&parseSongChord(capital))return t('Start the note with a capital letter: ','Viết hoa tên nốt: ')+capital+'.';
+ if(missingChordQuality(raw)!==null)return t('The root note is missing. Add it in front, for example C','Thiếu nốt gốc. Thêm vào phía trước, ví dụ C')+raw+'.';
+ if(root&&raw.includes('/')&&parseSongChord(raw.split('/')[0]))return t('After / write one bass note from A to G, for example C/E.','Sau dấu / chỉ viết một nốt bass từ A đến G, ví dụ C/E.');
+ if(root)return t('This chord type is not supported. Supported types include ','Loại hợp âm này chưa được hỗ trợ. Các loại được hỗ trợ gồm ')+[root,root+'m',root+'7',root+'maj7',root+'m7',root+'sus4'].join(', ')+'.';
+ return t('Not a chord name. Write chords like C, Am, F#m7 or G/B.','Đây không phải tên hợp âm. Hãy viết như C, Am, F#m7 hoặc G/B.');
+}
+// One line for each different symbol, so every mistake can be found and fixed.
+function chordProblems(tokens,limit=6){
+ const list=[...new Set(tokens)],more=list.length-limit;
+ return list.slice(0,limit).map(x=>String(x).slice(0,40)+': '+chordProblem(x)).concat(more>0?['+'+more]:[]).join(' ');
+}
+// Every symbol in typed chords that cannot be read. Section titles (# Verse, [Verse]) are not chords.
+function typedChordErrors(text){
+ const bad=[];
+ for(const line of String(text||'').split(/\r?\n/)){
+  const l=line.trim(),section=l.match(/^\[([^\]]+)\]$/);
+  if(!l||l.startsWith('#')||(section&&sheetSection(l)))continue;
+  const bracket=[...l.matchAll(/\[([^\]]+)\]/g)];
+  for(const token of bracket.length?bracket.map(m=>m[1].trim()):l.split(/[\s|]+/).filter(Boolean))if(!parseSongChord(token))bad.push(token);
+ }
+ return bad;
+}
+// A line that is mostly chords with a few unreadable symbols, such as "C G Hm Am". Those are reported,
+// not passed over as lyrics. Words do not match the chord spelling, so lyric lines are left alone.
+function nearChordLine(tokens){
+ const good=tokens.filter(x=>parseSongChord(x.replace(/[,.;]+$/,''))).length,bad=tokens.filter(x=>!parseSongChord(x));
+ return good>=2&&good>tokens.length-good&&bad.length>0&&bad.every(x=>/^[A-H][#b♯♭]?(?:maj|min|dim|aug|sus|add|m|M|[0-9+°øΔ△#b♯♭()-])*(?:\/[A-Ha-h][#b♯♭]?)?[,.;]?$/.test(x));
+}
 function songSpell(chord,pc){
  let i=chord.pcs.indexOf(pc);if(i<0)return pc===chord.bass?chord.bassName:songNames[pc];
  const degree=Number(chord.labels[i].replace(/[^0-9]/g,'')),letter=songLetters[(songLetters.indexOf(chord.rootName[0])+degree-1)%7];
@@ -77,7 +112,7 @@ function parseSongChart(chart){
   if(all.length&&all.every(x=>parseSongChord(x))){
    const grouped=l.includes('|')?bars.map(b=>b.split(/\s+/)) : all.map(c=>[c]);
    current.lines.push({kind:'bars',barred:l.includes('|'),bars:grouped.map(b=>b.map(raw=>({...chordToken(raw),factor:1/b.length})))});
-  }else if(l.includes('|')){warnings.push('Check this chord line: '+l);current.lines.push({kind:'inline',tokens:[{type:'text',text:line}]})}
+  }else if(l.includes('|')||nearChordLine(all)){warnings.push(...all.filter(x=>!parseSongChord(x)));current.lines.push({kind:'inline',tokens:[{type:'text',text:line}]})}
   else current.lines.push({kind:'inline',tokens:[{type:'text',text:line}]});
  }
  if(current.lines.length)sections.push(current);
@@ -191,7 +226,7 @@ function sheetSection(s){
 }
 function sheetChordRow(line){
  const tokens=[...line.matchAll(/[^\s|]+/g)];
- if(!tokens.length||!tokens.every(m=>resemblesChord(m[0])))return null;
+ if(!tokens.length||!tokens.every(m=>resemblesChord(m[0]))&&!nearChordLine(tokens.map(m=>m[0])))return null;
  return tokens.map(m=>({raw:m[0],chord:formatChord(m[0]),index:m.index}));
 }
 function sheetOccurrences(text){
@@ -275,7 +310,7 @@ function autoFormatSongSheet(raw){
 }
 function inspectSongSheet(text){
  const tokens=sheetOccurrences(text);
- return {count:tokens.filter(t=>t.chord).length,issues:tokens.filter(t=>!t.chord).map(t=>({...t,reason:missingChordQuality(t.raw)!==null?'Missing root note':'Unrecognized chord symbol'}))};
+ return {count:tokens.filter(t=>t.chord).length,issues:tokens.filter(t=>!t.chord).map(t=>({...t,reason:chordProblem(t.raw)}))};
 }
 let songFormatUndo=null,songFormatRepairs=[],songFormatIssues=[],songFormatTimer=null;
 function resetSongFormat(){songFormatUndo=null;songFormatRepairs=[];songFormatIssues=[];clearTimeout(songFormatTimer);}
@@ -285,7 +320,7 @@ function previewSongFormat(){
  const report=inspectSongSheet(box.value);songFormatIssues=report.issues;
  if(undo)undo.disabled=songFormatUndo===null;
  const repairs=songFormatRepairs.map(r=>'<li>Line '+r.line+': <code>'+escapeHTML(r.from)+'</code> → <code>'+escapeHTML(r.to)+'</code> — inferred from a repeated progression. Please verify.</li>').join('');
- const issues=report.issues.slice(0,50).map((t,i)=>'<div class="song-format-issue"><div><strong>Line '+t.line+': <code>'+escapeHTML(t.raw)+'</code></strong><p>'+t.reason+'</p></div><input id="songRepair'+i+'" aria-label="Correct chord on line '+t.line+'" placeholder="e.g. Bbmaj7" maxlength="24"><button class="btn secondary smallbtn" type="button" onclick="fixSongFormatIssue('+i+')">Fix</button></div>').join('');
+ const issues=report.issues.slice(0,50).map((t,i)=>'<div class="song-format-issue"><div><strong>Line '+t.line+': <code>'+escapeHTML(t.raw)+'</code></strong><p>'+escapeHTML(t.reason)+'</p></div><input id="songRepair'+i+'" aria-label="Correct chord on line '+t.line+'" placeholder="e.g. Bbmaj7" maxlength="24"><button class="btn secondary smallbtn" type="button" onclick="fixSongFormatIssue('+i+')">Fix</button></div>').join('');
  status.innerHTML='<div class="song-format-summary '+(report.issues.length?'has-issues':'')+'"><strong>'+report.count+' chord'+(report.count===1?'':'s')+' recognized</strong><span>'+(report.issues.length?report.issues.length+' to review':report.count?'Ready to play':'Add a chord sheet')+'</span></div>'+(repairs?'<ul class="song-format-repairs">'+repairs+'</ul>':'')+issues+(report.issues.length>50?'<p>More issues below; fix these first.</p>':'');
 }
 function formatSongEditor(){
@@ -386,7 +421,7 @@ function songEditorPage(){
  <div class="song-format-help"><strong>Supported formats</strong><div><code># Verse</code><span>Start a section.</span></div><div><code>| Bbmaj7 | Am7 | Gm7 | Fmaj7 |</code><span>Separate chords into bars.</span></div><div><code>[C]Your own words [G]next phrase</code><span>Place a chord above text. Only paste text you are permitted to use.</span></div><div><code>Am7 D7 Gmaj7</code><span>Or just type a line of chords.</span></div></div>
  <p id="songFormError" class="song-form-error" role="alert"></p><div class="actions"><button class="btn" type="submit">Save song</button><button class="btn ghost" type="button" onclick="cancelSongEdit()">Cancel</button></div></form>`;
 }
-function saveSongForm(e){e.preventDefault();const formatted=formatSongEditor();if(formatted?.repairs.length){$('#songFormError').textContent='Please verify the inferred chord(s) above, then save again.';return}if(songFormatIssues.length){$('#songFormError').textContent='Review the flagged chords above before saving.';return}if($('#harmonySourceInput')){const value=$('#harmonySourceInput').value.trim();if(value&&!safeHarmonySongLink(value)){$('#songFormError').textContent='Check your Harmony DB song URL or leave it empty.';return}saveHarmonySource(value)}const title=$('#songTitle').value.trim(),chart=$('#songChart').value.trim(),parsed=parseSongChart(chart);if(!title||!parsed.count){$('#songFormError').textContent='Add a title and at least one supported chord, such as | C | G | Am | F |.';return}if(parsed.warnings.length){$('#songFormError').textContent='Please check these unsupported chords or lines: '+parsed.warnings.slice(0,4).join(', ')+'. Use common chord symbols such as Bbmaj7, Am7 or G/B.';return}songbookSync();const conflict=!!songEditId&&songSnapshot(userSongs.find(x=>x.id===songEditId))!==songEditBase;const id=(!conflict&&songEditId)||'my-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)),v={id,title,artist:$('#songArtist').value.trim(),key:$('#songKey').value.trim()||'C',bpm:Math.max(30,Math.min(240,Number($('#editBpm').value)||80)),beats:flNumber($('#editBeats').value,2,8,4,true),chart,sourceUrl:songImportSource||undefined,importKind:songImportKind||undefined,level:'Custom',style:'My song',description:songImportKind==='musicxml'?'Imported MusicXML chord chart; within-bar durations are approximated.':songImportKind==='file'?'Imported user-provided chord file.':songImportKind==='chorddata'?'Chordonomicon — chord order only, verify timings, key and tempo.':songImportKind==='harmony'?'User-provided chord chart linked to Harmony DB.':songImportKind==='demo'?'TunesVille sample practice arrangement, not a live download.':songImportKind==='reference'?'Chord-only reference; verify the timing and arrangement.':'Your own chord chart.'};const previous=userSongs.slice(),i=userSongs.findIndex(x=>x.id===id);if(i>=0)userSongs[i]=v;else userSongs.push(v);if(!songPersist()){userSongs=previous;return;}discoveryDraft=null;openSong(id);toast(conflict?'This song changed in another tab, so your version was saved as a separate copy.':'Song saved') }
+function saveSongForm(e){e.preventDefault();const formatted=formatSongEditor();if(formatted?.repairs.length){$('#songFormError').textContent='Please verify the inferred chord(s) above, then save again.';return}if(songFormatIssues.length){$('#songFormError').textContent='Review the flagged chords above before saving.';return}if($('#harmonySourceInput')){const value=$('#harmonySourceInput').value.trim();if(value&&!safeHarmonySongLink(value)){$('#songFormError').textContent='Check your Harmony DB song URL or leave it empty.';return}saveHarmonySource(value)}const title=$('#songTitle').value.trim(),chart=$('#songChart').value.trim(),parsed=parseSongChart(chart);if(parsed.warnings.length){$('#songFormError').textContent=chordProblems(parsed.warnings);return}if(!title||!parsed.count){$('#songFormError').textContent='Add a title and at least one supported chord, such as | C | G | Am | F |.';return}songbookSync();const conflict=!!songEditId&&songSnapshot(userSongs.find(x=>x.id===songEditId))!==songEditBase;const id=(!conflict&&songEditId)||'my-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10)),v={id,title,artist:$('#songArtist').value.trim(),key:$('#songKey').value.trim()||'C',bpm:Math.max(30,Math.min(240,Number($('#editBpm').value)||80)),beats:flNumber($('#editBeats').value,2,8,4,true),chart,sourceUrl:songImportSource||undefined,importKind:songImportKind||undefined,level:'Custom',style:'My song',description:songImportKind==='musicxml'?'Imported MusicXML chord chart; within-bar durations are approximated.':songImportKind==='file'?'Imported user-provided chord file.':songImportKind==='chorddata'?'Chordonomicon — chord order only, verify timings, key and tempo.':songImportKind==='harmony'?'User-provided chord chart linked to Harmony DB.':songImportKind==='demo'?'TunesVille sample practice arrangement, not a live download.':songImportKind==='reference'?'Chord-only reference; verify the timing and arrangement.':'Your own chord chart.'};const previous=userSongs.slice(),i=userSongs.findIndex(x=>x.id===id);if(i>=0)userSongs[i]=v;else userSongs.push(v);if(!songPersist()){userSongs=previous;return;}discoveryDraft=null;openSong(id);toast(conflict?'This song changed in another tab, so your version was saved as a separate copy.':'Song saved') }
 function deleteSong(){if(!userSongs.some(s=>s.id===songSelectedId)||!uiConfirm('Remove this song from your local songbook?'))return;songbookSync();const previous=userSongs;userSongs=userSongs.filter(s=>s.id!==songSelectedId);if(!songPersist()){userSongs=previous;return;}songHome()}
 // Guitar voicings: validate every sounded pitch and include every chord tone.
 const songOpenVoicings={Cmaj7:[-1,3,2,0,0,0],Am7:[-1,0,2,0,1,0],Em7:[0,2,2,0,3,0],Dm7:[-1,-1,0,2,1,1],Fmaj7:[-1,-1,3,2,1,0],Gmaj7:[3,2,0,0,0,2],Amaj7:[-1,0,2,1,2,0],Dmaj7:[-1,-1,0,2,2,2],Bm7:[-1,2,4,2,3,2],'G/B':[-1,2,0,0,0,3],'Cadd9':[-1,3,2,0,3,3]};
@@ -580,6 +615,7 @@ function renderSongSections(parsed){
 function songDetailPage(){
  const s=songCurrent(),parsed=parseSongChart(s.chart);songActive=Math.max(0,Math.min(songActive,parsed.count-1));let own=userSongs.some(u=>u.id===s.id),key=transposeSongChord(s.key,songTranspose);
  return `<div class="song-back"><button class="btn ghost smallbtn" onclick="songHome()">All songs</button>${own?`<div class="actions"><button class="btn ghost smallbtn" data-song-id="${escapeHTML(s.id)}" onclick="editSong(this.dataset.songId)">Edit song</button><button class="btn danger smallbtn" onclick="deleteSong()">Delete</button></div>`:''}</div>
+ ${parsed.warnings.length?'<p class="song-unread small" role="status">'+(uiLang==='vi'?'Chưa đọc được một số hợp âm. ':'Some chords could not be read. ')+escapeHTML(chordProblems(parsed.warnings))+'</p>':''}
  <header class="song-title-row"><div><h1>${escapeHTML(s.title)}</h1><p>${s.artist?escapeHTML(s.artist)+' · ':''}${escapeHTML(s.style||'Custom song')}</p>${safeAnySongSource(s.sourceUrl)?'<a class="song-source-link" target="_blank" rel="noopener noreferrer" href="'+escapeHTML(safeAnySongSource(s.sourceUrl))+'">Source: '+escapeHTML(sourceNameForURL(s.sourceUrl))+'</a>':''}${s.importKind==='chorddata'?'<p class="small">Chordonomicon (Kantarelis et al., 2024 · CC BY-NC 4.0) — <a href="https://arxiv.org/abs/2410.22046" target="_blank" rel="noopener noreferrer">paper</a>. Chord sequence, not verified timing.</p>':''}</div><span class="tag">${escapeHTML(s.level||'Custom')}</span></header>
  <section class="card song-transport">${songInstrumentPicker()}<div class="song-transport-grid"><button class="btn" id="songPlayBtn" onclick="toggleSongPractice()">${songPlaying?'Pause':'Start practice'}</button><div class="field"><label>Key / transpose</label><div class="song-transpose"><button class="btn ghost smallbtn" onclick="transposeSong(-1)" aria-label="Transpose down">−</button><strong id="songKeyDisplay">${escapeHTML(key)}<small>${songTranspose>0?'+':''}${songTranspose} st</small></strong><button class="btn ghost smallbtn" onclick="transposeSong(1)" aria-label="Transpose up">+</button></div></div></div>
  <div class="actions"><button class="btn secondary" onclick="paFromSong()">Accompany on piano</button><button class="btn secondary" onclick="bsFromSong()">Play along on bass</button><button class="btn secondary" onclick="gpFromSong()">Guitar chord positions</button><button class="btn secondary" onclick="gaFromSong()">Accompany on guitar</button></div>

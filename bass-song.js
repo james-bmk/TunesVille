@@ -59,6 +59,9 @@ function bsChartChords(chart,meter,verified=true){
  }
  return {chords:out,unreadable:parsed.warnings,crowded};
 }
+// Typed chords hold no lyrics, so every symbol that cannot be read is reported.
+const bsTypedChords=(chart,meter)=>({...bsChartChords(chart,meter),unreadable:typedChordErrors(chart)});
+const bsTypedProblem=(check,meter,t)=>check.crowded.length?bsCrowded(check.crowded,meter):check.unreadable.length?t('Check these chords. ','Kiểm tra các hợp âm. ')+chordProblems(check.unreadable):t('Type at least one chord, for example C G Am F.','Hãy gõ ít nhất một hợp âm, ví dụ C G Am F.');
 const bsCrowded=(bars,meter)=>bfT('Too many chords in one bar. A '+meter+'-beat bar holds '+meter*2+' at most (half a beat each). Split it with |: ','Quá nhiều hợp âm trong một ô nhịp. Ô '+meter+' phách chứa tối đa '+meter*2+' hợp âm (mỗi hợp âm nửa phách). Hãy tách bằng dấu |: ')+bars[0].slice(0,80);
 function bsStored(id){
  let record=null;
@@ -78,7 +81,7 @@ function bsRead(id,use){
   key={key:builder.key,mode:flOwn(bfScaleModes,builder.mode)?builder.mode:'major'};
  }else if(id==='manual'){
   title=bfT('Your chords','Hợp âm của bạn');meter=use.meter||use.chartMeter;
-  ({chords:raw,unreadable,crowded}=bsChartChords(use.chart,meter));
+  ({chords:raw,unreadable,crowded}=bsTypedChords(use.chart,meter));
   key=use.key>=0?{key:use.key,mode:use.minor?'minor':'major'}:raw.length?bsKeyOf(raw[0].raw):bsKeyOf('C');
  }else{
   const song=songAll().find(s=>'song:'+s.id===id);
@@ -99,7 +102,7 @@ function bsRead(id,use){
   const beats=edited?edit:x.beats,entry={label,c:parseSongChord(label),section:x.section,beats,known:edited||x.known,edited,ticks:Math.round(beats*bsBeat),start};
   start+=entry.ticks;return entry;
  });
- const problem=crowded.length?bsCrowded(crowded,meter):unreadable.length?bfT('Fix these chords first, so no timing is lost: ','Hãy sửa các hợp âm này trước để không mất nhịp: ')+unreadable.slice(0,5).join(', ')
+ const problem=crowded.length?bsCrowded(crowded,meter):unreadable.length?(chords.length||(id==='manual'&&String(use.chart).split(/[\s|\[\]]+/).some(x=>parseSongChord(x)))?bfT('Fix these chords first, so no timing is lost. ','Hãy sửa các hợp âm này trước để không mất nhịp. '):bfT('There are no chords here yet. ','Chưa có hợp âm nào. '))+chordProblems(unreadable)
   :!chords.length?bfT('There are no chords here yet.','Chưa có hợp âm nào.'):'';
  return {id,store,title,meter,sig,record:stored.record,saved:stored.bpm,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(use.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
 }
@@ -363,8 +366,8 @@ function bsSource(value){
 }
 function bsTyped(){
  const text=flString($('#bs-chart')?.value,4000).trim();
- const check=bsChartChords(text,bsPrefs.meter);
- if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#bsChartError');if(node)node.textContent=check.crowded.length?bsCrowded(check.crowded,bsPrefs.meter):bfT('Check these chords: ','Kiểm tra các hợp âm: ')+(check.unreadable.slice(0,5).join(', ')||bfT('none found','không tìm thấy'));return;}
+ const check=bsTypedChords(text,bsPrefs.meter);
+ if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#bsChartError');if(node)node.textContent=bsTypedProblem(check,bsPrefs.meter,bfT);return;}
  if(bsStore.sync()){const field=$('#bs-chart');if(field)field.value=text;bsStale();return;}
  bsStop();bsPrefs.chart=text;bsS.from=0;bsS.to=null;bsS.sel=0;bsSavePrefs();bsBuild();bsRender('#bs-chart');
 }
