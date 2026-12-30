@@ -2616,3 +2616,38 @@ test('piano: a phone keyboard starts at the lowest note of an inversion, and say
  box.scrollWidth=300;run('pianoScrollHint()');assert.equal(hint.hidden,true);
  assert.ok(run("viTranslate('This pattern is wider than your screen. Swipe the keyboard sideways to see every numbered key.')").startsWith('Mẫu'));
 });
+
+test('Home lists beginner problems whose suggestions open the right tool, instrument and tab',()=>{
+ const {run}=boot();
+ const count=run('helpProblems.length');assert.ok(count>=8);
+ const home=run('home()');assert.match(home,/What are you stuck on\?/);assert.equal(run('helpProblems.filter(([id])=>helpArt[id]).length'),count);assert.equal(home.split('class="help-art" aria-hidden="true"').length-1,count);assert.doesNotMatch(home,/<details[^>]* open/);
+ for(let i=0;i<count;i++)for(let n=0;n<run(`helpProblems[${i}][2].length`);n++){
+  const [w,p,text,tab]=JSON.parse(run(`JSON.stringify(helpProblems[${i}][2][${n}])`));
+  run(`go('today');helpGo(${i},${n})`);assert.equal(run('page'),p,i+':'+n);
+  if(w)assert.equal(run('workspace'),w,i+':'+n);
+  if(tab)assert.equal(run(p==='gchords'?'gcTab':'cpTab'),tab,i+':'+n);
+  for(const s of [run(`helpProblems[${i}][1]`),text])assert.notEqual(run(`uiLang='vi',viTranslate(${JSON.stringify(s)})`),s,s);
+  run("uiLang='en'");
+ }
+});
+
+test('every Home shortcut to a Piano Companion tab is still there after a reload, keeping newer choices',()=>{
+ const found=JSON.parse(boot().run("JSON.stringify(helpProblems.flatMap(([,,tools],i)=>tools.flatMap(([,p,,tab],n)=>p==='companion'?[[i,n,tab]]:[])))"));
+ assert.equal(found.length,3);
+ for(const [i,n,tab] of found){
+  const old=tab==='voicing'?'finder':'voicing';
+  const {shared,a,b}=twoTabs({'fretlab-companion-v1':JSON.stringify({tab:old})});
+  b.run('cpRender=()=>{};cpSet(()=>{cpRoot=4})');
+  a.run(`helpGo(${i},${n})`);
+  assert.equal(a.run('page+" "+cpTab'),'companion '+tab);
+  assert.equal(boot({},shared).run('cpTab+" "+cpRoot'),tab+' 4',tab+' after reload');
+ }
+});
+test('the octave label on pink piano keys is readable',()=>{
+ const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+ const lum=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+ const [ink,pink]=['--key-ink','--key-root'].map(v=>read('style.css').match(new RegExp(v+':(#[0-9a-f]{6})'))[1]);
+ assert.ok((lum(pink)+.05)/(lum(ink)+.05)>=4.5);
+ for(const [file,selector] of [['style.css','.piano-root-key .piano-octave'],['companion.css','.cp-content .piano-key.cp-rh .piano-octave,.cp-content .piano-key.cp-moved .piano-octave'],['accompaniment.css','.pa-content .piano-key.pa-rh .piano-octave']])
+  assert.ok(read(file).includes(selector+'{color:var(--key-ink)}'),file);
+});

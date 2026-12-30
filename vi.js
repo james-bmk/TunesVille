@@ -1,6 +1,37 @@
 'use strict';
 // UI-only bilingual labels. Song lyrics, names, chord symbols and editable values are never translated.
 const viEntries=`Scale|Âm giai
+What are you stuck on?|Bạn đang gặp khó ở đâu?
+Tap a problem to see which tool helps.|Chạm vào một vấn đề để xem công cụ nào giúp được bạn.
+Or browse by instrument|Hoặc chọn theo nhạc cụ
+I do not know where the notes are|Tôi không biết các nốt nằm ở đâu
+I do not know how to play a chord|Tôi không biết bấm một hợp âm
+My chord changes are slow or choppy|Tôi chuyển hợp âm chậm, hay bị ngắt
+I do not know what rhythm to play|Tôi không biết đánh theo nhịp điệu nào
+I want to play a song but do not know where to start|Tôi muốn chơi một bài hát nhưng không biết bắt đầu từ đâu
+I do not know which chords sound good together|Tôi không biết hợp âm nào đi với nhau cho hay
+I am holding a chord but do not know its name|Tôi đang bấm một hợp âm nhưng không biết tên nó
+I only know how to play near the start of the neck|Tôi chỉ biết chơi ở mấy ngăn đầu cần đàn
+My bass lines sound plain|Đường bass của tôi nghe đơn điệu
+I cannot tell notes or chords apart by ear|Tôi nghe không phân biệt được nốt hay hợp âm
+Pick one scale and follow one shape.|Chọn một âm giai và đi theo một hình.
+See where each finger goes, then strum.|Xem mỗi ngón đặt ở đâu, rồi quạt đàn.
+See which keys and fingers to use.|Xem cần bấm phím nào, bằng ngón nào.
+Open Changes to find shapes that are close together.|Mở mục Chuyển hợp âm để tìm các thế bấm gần nhau.
+Move as few fingers as possible between chords.|Di chuyển ít ngón nhất có thể giữa các hợp âm.
+Practise lines that lead into the next chord.|Tập những câu bass dẫn sang hợp âm kế tiếp.
+Strum or pluck along with the arrows.|Quạt hoặc gảy theo các mũi tên.
+See what each hand plays, and when.|Xem mỗi tay đánh gì và khi nào.
+Play along with a groove.|Chơi theo một điệu nhạc.
+Open a chord sheet and tap a chord to see it.|Mở bảng hợp âm rồi chạm vào hợp âm để xem cách chơi.
+Choose a song and follow the numbered frets.|Chọn bài và đánh theo số ngăn đàn.
+Tap chords to build a loop and listen.|Chạm hợp âm để tạo vòng rồi nghe.
+Find out why those chords work.|Tìm hiểu vì sao các hợp âm đó hợp nhau.
+Tap the frets you hold to get the name.|Chạm vào các ngăn bạn đang bấm để biết tên.
+Tap the keys you hold to get the name.|Chạm vào các phím bạn đang bấm để biết tên.
+Learn fills that lead into the next chord.|Học câu fill dẫn sang hợp âm kế tiếp.
+Try different grooves on a song.|Thử các điệu khác nhau trên một bài hát.
+Listen, pick an answer and hear it again.|Nghe, chọn đáp án và nghe lại.
 More ways to practise|Thêm cách luyện tập
 Low E string|Dây Mi trầm
 High E string|Dây Mi cao

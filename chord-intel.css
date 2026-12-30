@@ -22,6 +22,6 @@
 .ci-side .gs-diagram{max-width:100%;height:auto}
 .ci-white{fill:#eef0f8;stroke:#2a304a}
 .ci-black{fill:#161a2c}
-.ci-dot{fill:var(--mint);stroke:#090b14}
-.ci-dot.ci-own{fill:var(--warn)}
+.ci-dot{fill:var(--key-note);stroke:#090b14}
+.ci-dot.ci-own{fill:var(--key-root)}
 .ci-note{fill:#090b14;font-size:7.5px;font-weight:700;text-anchor:middle}

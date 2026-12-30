@@ -103,15 +103,50 @@ function heading(k,h,p){
 }
 function stat(label,value,hint){return `<div class="card stat"><span class="small">${label}</span><b>${value}</b><span class="small">${hint}</span></div>`}
 function toolcard(icon,h,desc,p){return `<button class="toolcard" onclick="go('${p}')"><div class="toolicon">${icon}</div><h3>${h}</h3><p>${desc}</p></button>`}
+// Common beginner problems, each answered with the tools that help. A suggestion is [instrument, page, what to do there, tab].
+const helpProblems=[
+ ['notes','I do not know where the notes are',[['guitar','fretboard','Pick one scale and follow one shape.'],['bass','fretboard','Pick one scale and follow one shape.'],['piano','piano','See which keys make a scale or chord.']]],
+ ['chord','I do not know how to play a chord',[['guitar','gchords','See where each finger goes, then strum.','chord'],['piano','companion','See which keys and fingers to use.','voicing']]],
+ ['change','My chord changes are slow or choppy',[['guitar','gchords','Open Changes to find shapes that are close together.','changes'],['piano','companion','Move as few fingers as possible between chords.','leading'],['bass','bassfill','Practise lines that lead into the next chord.']]],
+ ['rhythm','I do not know what rhythm to play',[['guitar','gaccompany','Strum or pluck along with the arrows.'],['piano','accompany','See what each hand plays, and when.'],['bass','bassplay','Play along with a groove.']]],
+ ['song','I want to play a song but do not know where to start',[['guitar','songs','Open a chord sheet and tap a chord to see it.'],['piano','songs','Open a chord sheet and tap a chord to see it.'],['bass','bassplay','Choose a song and follow the numbered frets.']]],
+ ['together','I do not know which chords sound good together',[[null,'builder','Tap chords to build a loop and listen.'],[null,'theory','Find out why those chords work.']]],
+ ['name','I am holding a chord but do not know its name',[['guitar','gchords','Tap the frets you hold to get the name.','finder'],['piano','companion','Tap the keys you hold to get the name.','finder']]],
+ ['neck','I only know how to play near the start of the neck',[['guitar','caged','Find one chord in five places on the neck.']]],
+ ['bassline','My bass lines sound plain',[['bass','bassfill','Learn fills that lead into the next chord.'],['bass','bassplay','Try different grooves on a song.']]],
+ ['ear','I cannot tell notes or chords apart by ear',[[null,'ear','Listen, pick an answer and hear it again.']]]
+];
+// One small drawing per problem. Decorative only: the words beside it carry the meaning.
+const helpArt={
+ notes:'<path d="M6 14h36M6 24h36M6 34h36M16 9v30M32 9v30"/><circle class="fill" cx="24" cy="24" r="5"/><circle class="fill" cx="11" cy="34" r="3.500"/><circle class="fill" cx="37" cy="14" r="3.500"/>',
+ chord:'<path d="M11 11h26M11 20h26M11 29h26M11 38h26M11 11v27M19.700 11v27M28.300 11v27M37 11v27"/><circle class="fill" cx="19.700" cy="15.500" r="4"/><circle class="fill" cx="28.300" cy="24.500" r="4"/><circle class="fill" cx="11" cy="33.500" r="4"/>',
+ change:'<rect x="5" y="17" width="13" height="14" rx="3"/><rect class="fill" x="30" y="17" width="13" height="14" rx="3"/><path d="M12 12c6-7 18-7 24 0M36 5v7h-7M36 36c-6 7-18 7-24 0M12 43v-7h7"/>',
+ rhythm:'<path d="M11 8v26M5 28l6 6 6-6M24 34V8M18 14l6-6 6 6M37 8v26M31 28l6 6 6-6"/><circle class="fill" cx="11" cy="42" r="2.500"/><circle class="fill" cx="24" cy="42" r="2.500"/><circle class="fill" cx="37" cy="42" r="2.500"/>',
+ song:'<path d="M9 5h21l9 9v29H9zM30 5v9h9M22 34V20l10 3"/><ellipse class="fill" cx="18" cy="34" rx="4.500" ry="3.500"/>',
+ together:'<circle cx="24" cy="16" r="11"/><circle cx="15.500" cy="31" r="11"/><circle cx="32.500" cy="31" r="11"/><circle class="fill" cx="24" cy="26" r="3.500"/>',
+ name:'<path d="M6 8h18l19 19-16 16L8 24z"/><circle class="fill" cx="14" cy="16" r="2.500"/><path d="M22 23c1-5 10-4 9 1-.500 3-4 3-4 6M27 35v.500"/>',
+ neck:'<path d="M4 16h40M4 32h40M10 16v16M19 16v16M28 16v16M37 16v16"/><circle class="fill" cx="14.500" cy="24" r="3.500"/><path d="M18 41h22M34 36l6 5-6 5"/>',
+ bassline:'<path d="M4 38h10v-8h10v-9h10v-9h10M37 6l7 6-7 6"/><circle class="fill" cx="9" cy="38" r="3.500"/><circle class="fill" cx="19" cy="30" r="3.500"/><circle class="fill" cx="29" cy="21" r="3.500"/>',
+ ear:'<path d="M11 18a11 11 0 0 1 22 0c0 7-7 8-7 14a7 7 0 0 1-12 5M17 19a5 5 0 0 1 10 0c0 3-5 4-5 8M38 14c3 4 3 9 0 13M43 9c6 7 6 16 0 23"/>'
+};
+// Tools with tabs open on the one that answers the problem.
+function helpGo(problem,n){
+ const [w,p,,tab]=helpProblems[problem][2][n];
+ if(tab&&p==='gchords')gcSet('tab',tab);
+ if(tab&&p==='companion'){cpStore.sync();cpSetTab(tab);}
+ go(p,w||undefined);
+}
+function helpList(){
+ return helpProblems.map(([id,problem,tools],i)=>fold('help-'+id,`<span class="help-art" aria-hidden="true"><svg viewBox="0 0 48 48" focusable="false">${helpArt[id]}</svg></span><span class="help-problem">${problem}</span>`,`<div class="help-tools">${tools.map(([w,p,text],n)=>`<button type="button" class="toolcard" onclick="helpGo(${i},${n})">${icon(navs.find(x=>x[0]===p)[1])}<span><strong>${w?`<span>${workspaces[w].label}</span> · `:''}<span>${title(p)}</span></strong><small>${text}</small></span>${icon('chevron')}</button>`).join('')}</div>`,'help-item')).join('');
+}
 function home(){
- const goals=[['Find a note on the neck','fretboard'],['Learn a chord on piano','companion'],['Play a song','songs'],['Lead into the next chord on bass','bassfill'],['See which chords work together','theory'],['Recognise notes by ear','ear']];
  const lines={bass:'Fretboard, bass fills and songs.',piano:'Keyboard, chords and two-hand playing.',guitar:'Fretboard, chords and songs.'};
  return `<header class="home-intro">
   <h1>Understand what you play.</h1>
   <p class="home-lead">TunesVille shows where notes and chords are on your instrument, how to play them and what they sound like.</p>
  </header>
- <section aria-label="Choose your instrument"><div class="instrument-grid">${Object.entries(workspaces).map(([w,v])=>`<button type="button" class="instrument-card" onclick="go('${v.hub}')">${icon(w)}<span><strong>${v.label}</strong><small>${lines[w]}</small></span>${icon('chevron')}</button>`).join('')}</div></section>
- <section class="section"><h2 class="hub-label">Or start with a goal</h2><ul class="goal-list">${goals.map(([label,p])=>`<li><button type="button" onclick="go('${p}')"><span>${label}</span>${icon('chevron')}</button></li>`).join('')}</ul></section>`
+ <section class="help" aria-labelledby="helpTitle"><h2 class="hub-label" id="helpTitle">What are you stuck on?</h2><p class="small">Tap a problem to see which tool helps.</p><div class="help-list">${helpList()}</div></section>
+ <section class="section" aria-label="Choose your instrument"><h2 class="hub-label">Or browse by instrument</h2><div class="instrument-grid">${Object.entries(workspaces).map(([w,v])=>`<button type="button" class="instrument-card" onclick="go('${v.hub}')">${icon(w)}<span><strong>${v.label}</strong><small>${lines[w]}</small></span>${icon('chevron')}</button>`).join('')}</div></section>`
 }
 function coursePage(){const ls=course[inst];return `${heading(cap(inst)+' learning path','Your lessons','Start with the fundamentals, then build confidence with music you can play.')}<div class="card" style="margin-bottom:20px"><div class="section-title"><h3>Course progress</h3><span class="accent" style="font-weight:800">${progress()}%</span></div><div class="progress"><span style="width:${progress()}%"></span></div><p class="small" style="margin-top:10px">${done().length} of ${ls.length} lessons completed. Work at your own pace.</p></div>${[...new Set(ls.map(l=>l.phase))].map(phase=>`<div class="card course-group"><h2>${phase}</h2>${ls.map((l,i)=>l.phase===phase?`<button class="lesson-row" onclick="openLesson(${i})"><span class="lesson-num ${done().includes(i)?'done':''}">${done().includes(i)?'✓':i+1}</span><span><h3>${l.title}</h3><p>${l.desc}</p></span><span class="endmark">${l.mins} min</span></button>`:'').join('')}</div>`).join('')}`}
 function openLesson(i){stopSequence();lessonIndex=i;page='lesson';render();window.scrollTo(0,0)}
