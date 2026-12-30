@@ -6,7 +6,7 @@
 .ga-content textarea{width:100%;background:var(--card2);color:var(--txt);border:1px solid var(--line);border-radius:9px;padding:8px 10px;font:inherit}
 .ga-how{margin:8px 0 0}
 .ga-content .check{display:flex;gap:8px;align-items:center;min-height:44px}
-.ga-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px;margin-bottom:10px;scroll-margin-top:68px}
+.ga-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;margin-bottom:10px;scroll-margin-top:68px}
 .ga-sheet .gp-chord{justify-content:flex-start;gap:2px;padding:6px 4px;scroll-margin:80px 0 160px}
 .ga-sheet .gp-chord.active{border:2px solid var(--accent);background:var(--card2);padding:7px 3px}
 .ga-sheet .gp-chord.ga-next{border:2px dashed var(--muted);padding:7px 3px}
@@ -18,6 +18,14 @@
 .ga-sheet .gs-mark{font-size:18px}
 .ga-sheet .gs-base{font-size:15px}
 .ga-sheet .active .gs-wire.ga-ring{stroke:var(--warn);stroke-width:4}
+.ga-content>.ga-lyrics{max-height:30vh;min-height:150px;overflow-y:auto;padding:12px 14px;overscroll-behavior:auto}
+.ga-lyrics h3{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.ga-lyrics .song-section+.song-section{margin-top:10px}
+.ga-lyrics .song-lyric-row{margin-bottom:10px;align-items:flex-start}
+.ga-run{display:flex;flex-wrap:wrap;gap:6px}
+.ga-lyrics .song-chord-chip{min-height:44px;min-width:44px}
+.ga-lyrics .song-chord-chip.ga-next{border:1px dashed var(--muted)}
+.ga-lyrics .song-chord-chip.bs-outside{opacity:.45}
 .ga-grid{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .ga-beat{display:grid;grid-template-columns:repeat(2,minmax(34px,1fr));gap:2px;flex:1 1 76px;max-width:150px}
 .ga-per4 .ga-beat{grid-template-columns:repeat(4,minmax(32px,1fr));flex-basis:138px;max-width:240px}
@@ -32,12 +40,17 @@
 .ga-content .bs-bar{flex-wrap:wrap}
 .ga-content .bs-bar p{flex-basis:90px}
 @media(max-width:760px){
+ .ga-content>.ga-lyrics{max-height:32vh}
  .ga-content .header p{display:none}
  .ga-controls{grid-template-columns:minmax(0,1fr) 84px}
  .ga-controls>.field:first-child{grid-column:1/-1}
- .ga-sheet{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
- .ga-sheet .gs-notename{font-size:20px}
- .ga-sheet .gs-fingernum{font-size:17px}
+ /* Small screens fit four shapes across, so the words stay on screen below them. Note names are left out there. */
+ .ga-sheet{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+ .ga-sheet .gp-chord{padding:4px 1px}
+ .ga-sheet .gp-chord small,.ga-sheet .gs-notename{display:none}
+ .ga-sheet .gs-diagram{margin-bottom:-12px}
+ .ga-sheet .gs-fingernum{font-size:20px}
+ .ga-sheet .gs-mark{font-size:22px}
  .ga-how{display:none}
  .ga-beat,.ga-per4 .ga-beat{flex:0 0 calc(50% - 4px);max-width:none}
  .ga-per4 .ga-beat{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -46,8 +59,13 @@
  .ga-content .header,.ga-how{display:none}
  .ga-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 80px}
  .ga-controls>.field:first-child{grid-column:auto}
- .ga-sheet{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
- .ga-sheet .gs-diagram{max-width:112px}
+ .ga-sheet{grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:4px;scroll-margin-top:4px}
+ .ga-sheet .gp-chord{padding:3px 1px}
+ .ga-sheet .gp-chord small,.ga-sheet .gs-notename{display:none}
+ .ga-sheet .gs-diagram{max-width:80px;margin-bottom:-12px}
+ .ga-sheet .gs-fingernum{font-size:20px}
+ .ga-sheet .gs-mark{font-size:22px}
+ .ga-content>.ga-lyrics{max-height:calc(100vh - 250px);min-height:100px;padding:8px}
  .ga-content .ga-stage{padding:8px}
  .ga-beat,.ga-per4 .ga-beat{flex:0 0 calc(50% - 4px);max-width:none}
  .ga-per4 .ga-beat{grid-template-columns:repeat(4,minmax(0,1fr))}
