@@ -257,5 +257,6 @@ h1{font-weight:650;letter-spacing:-.035em}
  .bfe-work .bfe-slot strong{white-space:nowrap}
 }
 
-/* Chords a song chart holds that cannot be read. */
-.song-unread{color:var(--warn);overflow-wrap:anywhere}
+/* Unreadable chords are listed one per line. */
+.bf-error,.song-form-error,.song-unread,.bfg-warning,.gs-content .notice{white-space:pre-line;overflow-wrap:anywhere}
+.song-unread{color:var(--warn)}

@@ -55,7 +55,7 @@ Listen, answer and train your ear.|Nghe, trả lời và rèn tai.
 Pick a key and a scale, then play the numbered notes.|Chọn tông và âm giai, rồi chơi các nốt được đánh số.
 Swipe sideways for more frets|Vuốt ngang để xem thêm ngăn đàn
 Root (square)|Nốt gốc (hình vuông)
-Shape notes (numbered)|Nốt trong hình (có số)
+Shape notes (small number = playing order)|Nốt trong hình (số nhỏ = thứ tự đánh)
 Why this shape?|Vì sao có hình này?
 Play order and tab|Thứ tự chơi và tab
 More settings|Tùy chỉnh thêm
@@ -494,7 +494,7 @@ function viTranslate(s){
  [/^Same root, one octave higher$/,'Cùng nốt gốc, cao hơn một quãng tám'],
  [/^Same root, one octave lower$/,'Cùng nốt gốc, thấp hơn một quãng tám'],
  [/^(Low E|High E|[A-G]) string (?:· Fret |· fret )(\d+)$/i,(_,n,f)=>((n.toLowerCase()==='low e')?'Dây E trầm':(n.toLowerCase()==='high e')?'Dây E cao':'Dây '+n)+' · Ngăn '+f],
- [/^Low E string$/i,'Dây E trầm'],[/^High E string$/i,'Dây E cao'],[/^([A-G]) string$/,'Dây $1'],
+ [/^Low E string$/i,'Dây E trầm'],[/^High E string$/i,'Dây E cao'],[/^([A-G]) string$/,'Dây $1'],[/^([A-G]) string · ([A-G][♯♭]?-?\d)$/,'Dây $1 · $2'],
  [/^(\d+) · Open string$/,'$1 · Dây buông'],
  [/^(\d+) · Lower position$/,'$1 · Vị trí thấp'],[/^(\d+) · Upper position$/,'$1 · Vị trí cao'],
  [/^Tap any (.+) on the neck$/,'Chạm vào nốt $1 bất kỳ trên cần đàn'],
@@ -511,7 +511,7 @@ function viTranslate(s){
  [/^Next: (.+)$/,'Tiếp theo: $1'],
  [/^Correct! Next: (.+)$/,'Chính xác! Tiếp theo: $1'],
  [/^Playing (.+)$/,'Đang phát $1'],
- [/^(\d+) correct out of (\d+) attempts$/,'Đúng $1 trên $2 lượt'],
+ [/^(\d+) correct out of (\d+) attempts?$/,'Đúng $1 trên $2 lượt'],
  [/^The correct answer is (.+)\.$/,(_,x)=>'Đáp án đúng: '+(viDict.get(x)||x)+'.'],
  [/^Start with (.+) on the downbeat\. Follow the numbered chord tones to practise an arpeggio\.$/,'Bắt đầu bằng $1 ở phách mạnh. Chơi các nốt theo thứ tự để rải hợp âm.'],
  [/^Slash chord: use (.+) as the lowest note\. The chord root is (.+)\.$/,'Hợp âm slash: dùng $1 làm nốt trầm nhất. Nốt gốc là $2.'],
@@ -535,9 +535,9 @@ function viTranslate(s){
  [/^Tap any (.+) to move the (scale|chord) to that octave\.$/,(_,a,b)=>'Chạm phím '+a+' bất kỳ để chuyển '+(b==='scale'?'âm giai':'hợp âm')+' sang quãng tám đó.'],
  [/^The white keys use A S D F G H J K and black keys use W E T Y U, starting from (C\d)\. The shortcut letters are shown on the keys\. Sound is synthesized locally in your browser\.$/,'Phím trắng dùng A S D F G H J K, phím đen dùng W E T Y U, bắt đầu từ $1. Chữ phím tắt hiện trên phím đàn. Âm thanh được tổng hợp ngay trong trình duyệt.'],
  [/^Sing the notes back to yourself\. A perfect fifth spans seven semitones; an octave is twelve\.$/,'Hãy hát lại các nốt. Quãng 5 đúng dài bảy nửa cung; quãng tám dài mười hai.'],
- [/^(\d+) correct out of (\d+) attempts$/,'Đúng $1 trên $2 lượt'],
+ [/^(\d+) correct out of (\d+) attempts?$/,'Đúng $1 trên $2 lượt'],
  [/^✕ The correct answer is (.+)\.$/,(_,a)=>'✕ Đáp án đúng là '+(viDict.get(a)||a)+'.'],
- [/^Count (\d+) semitones up from the first note\. One semitone is the next key or fret\.$/,'Đếm lên $1 nửa cung từ nốt đầu. Một nửa cung là phím hoặc ngăn kế bên.'],
+ [/^Count (\d+) semitones? up from the first note\. One semitone is the next key or fret\.$/,'Đếm lên $1 nửa cung từ nốt đầu. Một nửa cung là phím hoặc ngăn kế bên.'],
  [/^Start: (.+) · Fret (\d+)$/,(_,a,b)=>'Bắt đầu: '+(viDict.get(a)||a)+' · Ngăn '+b]
  );
  for(const [re,replace] of rules){if(re.test(v)){v=v.replace(re,replace);break}}

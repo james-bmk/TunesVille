@@ -61,7 +61,7 @@ function bsChartChords(chart,meter,verified=true){
 }
 // Typed chords hold no lyrics, so every symbol that cannot be read is reported.
 const bsTypedChords=(chart,meter)=>({...bsChartChords(chart,meter),unreadable:typedChordErrors(chart)});
-const bsTypedProblem=(check,meter,t)=>check.crowded.length?bsCrowded(check.crowded,meter):check.unreadable.length?t('Check these chords. ','Kiểm tra các hợp âm. ')+chordProblems(check.unreadable):t('Type at least one chord, for example C G Am F.','Hãy gõ ít nhất một hợp âm, ví dụ C G Am F.');
+const bsTypedProblem=(check,meter,t)=>check.crowded.length?bsCrowded(check.crowded,meter):check.unreadable.length?t('Check these chords.','Kiểm tra các hợp âm.')+'\n'+chordProblems(check.unreadable):t('Type at least one chord, for example C G Am F.','Hãy gõ ít nhất một hợp âm, ví dụ C G Am F.');
 const bsCrowded=(bars,meter)=>bfT('Too many chords in one bar. A '+meter+'-beat bar holds '+meter*2+' at most (half a beat each). Split it with |: ','Quá nhiều hợp âm trong một ô nhịp. Ô '+meter+' phách chứa tối đa '+meter*2+' hợp âm (mỗi hợp âm nửa phách). Hãy tách bằng dấu |: ')+bars[0].slice(0,80);
 function bsStored(id){
  let record=null;
@@ -102,7 +102,7 @@ function bsRead(id,use){
   const beats=edited?edit:x.beats,entry={label,c:parseSongChord(label),section:x.section,beats,known:edited||x.known,edited,ticks:Math.round(beats*bsBeat),start};
   start+=entry.ticks;return entry;
  });
- const problem=crowded.length?bsCrowded(crowded,meter):unreadable.length?(chords.length||(id==='manual'&&String(use.chart).split(/[\s|\[\]]+/).some(x=>parseSongChord(x)))?bfT('Fix these chords first, so no timing is lost. ','Hãy sửa các hợp âm này trước để không mất nhịp. '):bfT('There are no chords here yet. ','Chưa có hợp âm nào. '))+chordProblems(unreadable)
+ const problem=crowded.length?bsCrowded(crowded,meter):unreadable.length?(chords.length||(id==='manual'&&String(use.chart).split(/[\s|\[\]]+/).some(x=>parseSongChord(x)))?bfT('Fix these chords first, so no timing is lost.','Hãy sửa các hợp âm này trước để không mất nhịp.'):bfT('There are no chords here yet.','Chưa có hợp âm nào.'))+'\n'+chordProblems(unreadable)
   :!chords.length?bfT('There are no chords here yet.','Chưa có hợp âm nào.'):'';
  return {id,store,title,meter,sig,record:stored.record,saved:stored.bpm,trimmed,problem,chords:problem?[]:chords,base:bpm,bpm:flNumber(use.bpm??(stored.base===bpm?stored.bpm:null)??bpm,30,240,80),key:(key.key+shift+120)%12,mode:key.mode};
 }
@@ -425,7 +425,7 @@ function bsBeats(segment){
   const at=beat-entry.start,count=(beat/bsBeat%bsSong.meter+1)+(at<0?' &amp;':''),spoken=(beat/bsBeat%bsSong.meter+1)+(at<0?bfT(' and',' và'):'');
   const inside=notes.map((n,i)=>[n,segment.first+i]).filter(([n])=>n.at-segment.start>=at&&n.at-segment.start<at+bsBeat);
   const fill=segment.fillFrom!==null&&at>=segment.fillFrom;
-  cells.push('<div class="bs-beat'+(fill?' bs-fill':'')+'"><span class="bs-count">'+count+(fill?' · fill':'')+'</span>'+inside.map(([n,i])=>'<button type="button" class="bs-note '+bsClass(n)+(bsLine.groove==='shuffle'?(n.len>=8?' bs-long':' bs-short'):'')+'" data-bs-ev="'+i+'" onclick="'+bsTap(n.s,n.f,i)+'" aria-label="'+bsEsc(bfT('Beat ','Phách ')+spoken+', '+n.name+', '+bsPlace(n.s,n.f)+', '+bsRoleName(n))+'"><strong>'+bsEsc(n.name)+'</strong><small>'+names.bass[n.s]+n.f+'</small></button>').join('')+'</div>');
+  cells.push('<div class="bs-beat'+(fill?' bs-fill':'')+'"><span class="bs-count">'+count+(fill?' · fill':'')+'</span>'+inside.map(([n,i])=>'<button type="button" class="bs-note '+bsClass(n)+(bsLine.groove==='shuffle'?(n.len>=8?' bs-long':' bs-short'):'')+'" data-bs-ev="'+i+'" onclick="'+bsTap(n.s,n.f,i)+'" aria-label="'+bsEsc(bfT('Beat ','Phách ')+spoken+', '+n.name+', '+bsPlace(n.s,n.f)+', '+bsRoleName(n))+'"><strong>'+bsEsc(n.name)+'</strong><small>'+bfSpot(n.s,n.f)+'</small></button>').join('')+'</div>');
  }
  return '<div class="bs-beats">'+cells.join('')+'</div>';
 }
@@ -444,7 +444,7 @@ function bsStage(n){
  const segment=bsLine.segments[n],entry=bsSong.chords[segment.chord],next=segment.next===null?null:bsSong.chords[segment.next],notes=bsLine.events.slice(segment.first,segment.first+segment.count);
  return '<div class="bs-now"><div><span class="small">'+bfT('Now','Đang chơi')+'</span><strong>'+bsEsc(entry.label)+'</strong><small>'+entry.beats+' '+bfT('beats','phách')+(entry.known?'':' · '+bfT('estimated','ước lượng'))+'</small></div><div><span class="small">'+bfT('Next','Kế tiếp')+'</span><strong>'+(next?bsEsc(next.label):'—')+'</strong><small>'+(next?bfT('Land on ','Đáp vào ')+bsEsc(next.c.bassName):bfT('End','Hết'))+'</small></div></div>'+
  '<div class="bs-play-area">'+bsNeck(segment)+bsBeats(segment)+'</div>'+
- '<p class="small bs-hint">'+bfT('Numbers show the playing order. “A5” means A string, fret 5.','Số là thứ tự đánh. “A5” là dây A, ngăn 5.')+(bsLine.groove==='shuffle'?' '+bfT('Wide box = long, narrow box = short.','Ô rộng = dài, ô hẹp = ngắn.'):'')+'</p>'+
+ '<p class="small bs-hint">'+bfT('Numbers on the neck show the playing order. “A · fret 5” means the A string at fret 5.','Số trên cần đàn là thứ tự đánh. “A · ngăn 5” là dây A, ngăn 5.')+(bsLine.groove==='shuffle'?' '+bfT('Wide box = long, narrow box = short.','Ô rộng = dài, ô hẹp = ngắn.'):'')+'</p>'+
  fold('bs-tab',bfT('TAB for this chord','TAB của hợp âm này'),'<div class="tabwrap"><pre>'+makeTab(notes.map(e=>[e.s,e.f]),'bass')+'</pre></div><p class="small">'+bfT('Read left to right. The top line is the G string.','Đọc từ trái sang phải. Dòng trên cùng là dây G.')+'</p>')+
  fold('bs-why',bfT('Why these notes?','Vì sao là các nốt này?'),bsWhy(segment));
 }

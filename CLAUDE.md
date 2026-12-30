@@ -25,6 +25,7 @@ Shared modules take their instrument from the active workspace. Root files are t
 | Bass Fill Builder | `bass-fill.js`, `bass-fill.css`, `bass-genre.js`, `bass-genre.css`, `bass-editor.js`, `bass-editor.css` |
 | Theory | `theory.js`, `theory-guide.js` |
 | Vietnamese localization | `vi.js` |
+| Address and history (`#/instrument/page`), restored practice choices | `session.js` |
 | Shared input guards | `safety.js` |
 | Design system (loaded last), disclosure `fold()` helper | `tunesville.css`, `app.js` |
 | Page, CSP, script order | `index.html` |
@@ -37,6 +38,8 @@ Shared modules take their instrument from the active workspace. Root files are t
 - Must run as-is on GitHub Pages: relative asset paths, no server code, no custom response headers.
 - Classic scripts share one global scope. Load order in `index.html` matters: `safety.js` first, `app.js` last.
 - Pages render HTML strings into `#app`. Stop audio, timers and workers when leaving a page (see `go()`).
+- `render()` records the place in the address; restoring from it must never start sound. A new page
+  choice worth keeping after reload goes in `flSections` (`session.js`).
 - When a shipped JS or CSS file changes, update the `?v=` cache version in `index.html`
   (the CSV worker's version is in `spotify-local.js`).
 - `_config.yml` controls what Pages publishes. Keep the archive and tests excluded.
@@ -78,7 +81,7 @@ authorization. Use original or public-domain examples. Users' own imports stay o
 - Never commit API keys, tokens, credentials or user songbooks. Frontend code cannot keep secrets.
 - Preserve stored data: `localStorage` keys `fretlab-data-v1`, `fretlab-songbook-v1`,
   `fretlab-songbook-recovery-*`, `fretlab-builder-v1`, `fretlab-bass-fill-v1`, `fretlab-bass-genre-v1`, `fretlab-bass-guide-slow-v1`, `fretlab-bass-editor-v1`, `fretlab-bass-editor-fill-*`, `fretlab-bass-editor-draft-*`, `fretlab-bass-editor-migrated-v1`, `fretlab-bass-editor-recovery-*`, `fretlab-bass-editor-hidden-*`, `fretlab-lang-v1`,
-  `fretlab-companion-v1`, `fretlab-guitar-positions-v1` (difficulty, neck preferences and kept chord shapes), `fretlab-guitar-accompany-v1` (chosen pattern, typed chords and edited pattern bars; its chord lengths use `fretlab-bass-song-v1-gaccompany-manual` and `-gaccompany-picked`), `fretlab-solo-v1-*` (saved solos from the retired Solo Builder: nothing reads or writes them; never delete or reuse them), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-bass-song-prefs-v1`, `fretlab-bass-song-v1-*` (beats per chord and tempo for one source, shared by Bass Song Companion and Piano Accompaniment; typed accompaniment chords use `accompany-manual`), `fretlab-accompany-v1`, `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
+  `fretlab-companion-v1`, `fretlab-guitar-positions-v1` (difficulty, neck preferences and kept chord shapes), `fretlab-guitar-accompany-v1` (chosen pattern, typed chords and edited pattern bars; its chord lengths use `fretlab-bass-song-v1-gaccompany-manual` and `-gaccompany-picked`), `fretlab-solo-v1-*` (saved solos from the retired Solo Builder: nothing reads or writes them; never delete or reuse them), `fretlab-session-v1` (practice choices per page, kept in both `sessionStorage` and `localStorage`; only a page whose choices changed is written), `fretlab-song-transpose-v1-*` (one key per song's transpose setting), `fretlab-bass-song-prefs-v1`, `fretlab-bass-song-v1-*` (beats per chord and tempo for one source, shared by Bass Song Companion and Piano Accompaniment; typed accompaniment chords use `accompany-manual`), `fretlab-accompany-v1`, `fretlab-instrument-v1` (guitar or bass; `data.instrument` is the fallback),
   and IndexedDB `fretlab-chordonomicon-v1`.
   In `fretlab-builder-v1`, `beats` is the usual chord length; `meter` (beats per bar) and each item's `beats` or
   `bass` (semitones above the root, scale chords only) are optional. Never rename, clear or change their shape without a
