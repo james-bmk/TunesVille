@@ -74,8 +74,12 @@ const flSections={
  ear:{get:()=>({mode:earMode}),set(v){earMode=flOne(v.mode,['interval','strings'],earMode)}},
  bassfill:{get:()=>({chord:bfSelected}),set(v){bfSelected=flInt(v.chord,0,31,0)}},
  songs:{
-  get:()=>({id:songSelectedId,chord:songActive,loop:songLoop}),
-  set(v){songLoop=flBool(v.loop,songLoop);if(songAll().some(s=>s.id===v.id)){songSelect(v.id);flSongChord(v.chord)}}
+  get:()=>({id:songSelectedId,chord:songActive,loop:songLoop,chords:[...songChordMemory].slice(-32)}),
+  set(v){
+   songLoop=flBool(v.loop,songLoop);
+   if(Array.isArray(v.chords))for(const c of v.chords.slice(0,32))if(Array.isArray(c)&&typeof c[0]==='string'&&c[0].length<=140&&flInt(c[1],0,9999,null)!==null)songChordMemory.set(c[0],c[1]);
+   if(songAll().some(s=>s.id===v.id)){songSelect(v.id);flSongChord(v.chord)}
+  }
  },
  bassplay:flPlayerChoices(()=>bsS),
  accompany:flPlayerChoices(()=>paS,true),
@@ -105,27 +109,27 @@ function flRestoreSettings(){
 }
 
 // ---------- Address and history ----------
-// '#/home', or '#/<instrument>/<page>' with a song id or 'edit' under Songs.
+// '#/home', or '#/<instrument>/<page>'. Under Songs: '/<song id>', '/<song id>/edit' or '/edit' for a new song.
 let flApplying=false,flReturning=false;
 const flAddress=()=>location.hash||'#/home';
 const flPageIn=(w,p)=>flOwn(workspaces,w)&&(workspaces[w].hub===p||workspaces[w].tools.includes(p));
 function flRoute(){
  if(page==='today')return '#/home';
  let route='#/'+(pageWorkspace(page)||inst)+'/'+page;
- if(page==='songs'){if(songEditing)route+='/edit';else if(songSelectedId&&songCurrent())route+='/'+encodeURIComponent(songSelectedId);}
+ if(page==='songs'){if(songEditing)route+=(songEditId?'/'+encodeURIComponent(songEditId):'')+'/edit';else if(songSelectedId&&songCurrent())route+='/'+encodeURIComponent(songSelectedId);}
  return route;
 }
 // Returns null for an address that names nothing.
 function flParseRoute(hash){
  if(['','#','#/','#/home'].includes(hash))return {page:'today'};
- const m=/^#\/([a-z]+)\/([a-z]+)(?:\/([^/]{1,400}))?\/?$/.exec(hash);
+ const m=/^#\/([a-z]+)\/([a-z]+)(?:\/([^/]{1,400}))?(\/edit)?\/?$/.exec(hash);
  if(!m)return null;
  const p=flOwn(retiredPages,m[2])?retiredPages[m[2]]:m[2];
  if(p==='today'||!navs.some(n=>n[0]===p))return null;
  const route={page:p,w:flPageIn(m[1],p)?m[1]:null};
  if(p==='songs'&&m[3]){
-  if(m[3]==='edit')route.edit=true;
-  else try{route.song=decodeURIComponent(m[3])}catch{return null}
+  if(m[3]==='edit'&&!m[4])route.edit=true;
+  else try{route.song=decodeURIComponent(m[3]);route.edit=!!m[4]}catch{return null}
  }
  return route;
 }
@@ -137,20 +141,27 @@ function flSyncRoute(){
  // Closing a song or the editor steps back to where it was opened from instead of stacking another entry.
  if((from.endsWith('/edit')||from.startsWith(next+'/'))&&history.state?.from===next){flReturning=true;history.back();return;}
  if(from.endsWith('/edit'))history.replaceState(history.state,'',next);
- else history.pushState({from},'',next);
+ else history.pushState(flEntry(from),'',next);
 }
+// The import form and a blank new song share an address; the entry remembers which one it was.
+const flEntry=from=>({from,importUrl:page==='songs'&&songEditing&&songImportNew});
+const flEditorIs=route=>!!route?.edit&&(route.song??null)===songEditId;
 function flOpenRoute(route){
  flApplying=true;
  try{
-  if(page==='songs'&&songEditing&&!route?.edit)cancelSongEdit();
+  if(page==='songs'&&songEditing&&!flEditorIs(route))cancelSongEdit();
   if(!route)go('today');
-  else if(route.page==='songs'){
-   const found=route.song&&songAll().some(s=>s.id===route.song);
+  else if(route.page==='songs'&&route.edit&&(!route.song||userSongs.some(s=>s.id===route.song))){
+   const open=page==='songs'&&songEditing;go('songs',route.w);
+   // The form is filled from saved data, never from text that was typed and then left.
+   if(!open){if(route.song)songSelect(route.song);editSong(route.song??null,!route.song&&history.state?.importUrl===true);}
+  }else if(route.page==='songs'){
+   const found=route.song&&songAll().some(s=>s.id===route.song);if(songEditing)cancelSongEdit();
    if(route.song&&!found)toast('That song is no longer in this browser.');
    if(found&&songSelectedId!==route.song){
     songSelect(route.song);
-    const saved=flStored(()=>sessionStorage).songs;if(saved?.id===route.song)flSongChord(saved.chord);
-   }else if(!found&&!route.edit){stopSong();songSelectedId=null;}
+    flSongChord(songChordMemory.get(route.song));
+   }else if(!found){stopSong();songSelectedId=null;}
    const here=page==='songs';go('songs',route.w);if(here){render();window.scrollTo(0,0);}
   }else go(route.page,route.w);
  }finally{flApplying=false}
@@ -163,8 +174,8 @@ function flUnsaved(){
 function flPopState(){
  if(flReturning){flReturning=false;if(flAddress()===flRoute())return;}
  const route=flParseRoute(location.hash);
- if(page==='songs'&&songEditing&&!route?.edit&&flUnsaved()&&!uiConfirm('Leave without saving your changes to this song?')){
-  history.pushState({from:flAddress()},'',flRoute());return;
+ if(page==='songs'&&songEditing&&!flEditorIs(route)&&flUnsaved()&&!uiConfirm('Leave without saving your changes to this song?')){
+  history.pushState(flEntry(flAddress()),'',flRoute());return;
  }
  flSaveSession();
  flOpenRoute(route);

@@ -64,10 +64,18 @@ function chordProblems(tokens,limit=6){
  const list=[...new Set(tokens)],more=list.length-limit;
  return list.slice(0,limit).map(x=>String(x).slice(0,40)+': '+chordProblem(x)).concat(more>0?['+'+more]:[]).join('\n');
 }
+// Typed chords hold no lyrics: a line with bare symbols beside [C] is read as one row of chords, so none is skipped.
+function typedChordText(text){
+ return String(text||'').split(/\r?\n/).map(line=>{
+  const l=line.trim(),section=l.match(/^\[([^\]]+)\]$/);
+  if(!l||l.startsWith('#')||(section&&sheetSection(l))||!line.replace(/\[[^\]]+\]/g,'').replace(/[\s|]/g,''))return line;
+  return line.replace(/\[([^\]]+)\]/g,(_,x)=>' '+(parseSongChord(x)?.raw??x)+' ');
+ }).join('\n');
+}
 // Every symbol in typed chords that cannot be read. Section titles (# Verse, [Verse]) are not chords.
 function typedChordErrors(text){
  const bad=[];
- for(const line of String(text||'').split(/\r?\n/)){
+ for(const line of typedChordText(text).split(/\r?\n/)){
   const l=line.trim(),section=l.match(/^\[([^\]]+)\]$/);
   if(!l||l.startsWith('#')||(section&&sheetSection(l)))continue;
   const bracket=[...l.matchAll(/\[([^\]]+)\]/g)];
@@ -187,9 +195,31 @@ function saveSongTranspose(song){
   else localStorage.removeItem(songTransposeKey(song.id));
  }catch{toast('The song key could not be saved on this browser.')}
 }
+// Practice tempo and beats per bar, per song in their own key like transpose. A value applies only while
+// the song's saved one is what it was when chosen.
+const songPracticeKey=id=>'fretlab-song-practice-v1-'+id;
+function loadSongPractice(song){
+ const out={};
+ try{const v=JSON.parse(localStorage.getItem(songPracticeKey(song.id)));
+  if(Number.isInteger(v?.bpm?.v)&&v.bpm.v>=30&&v.bpm.v<=240&&v.bpm.base===song.bpm)out.bpm=v.bpm;
+  if([2,3,4,5,6,7,8].includes(v?.beats?.v)&&v.beats.base===song.beats)out.beats=v.beats;
+ }catch{}
+ return out;
+}
+// Only the changed field is written over the stored ones, so another tab's choice of the other is kept.
+function saveSongPractice(song,field,value){
+ const next=loadSongPractice(song);
+ if(value===song[field])delete next[field];else next[field]={v:value,base:song[field]};
+ try{
+  if(Object.keys(next).length)localStorage.setItem(songPracticeKey(song.id),JSON.stringify(next));
+  else localStorage.removeItem(songPracticeKey(song.id));
+ }catch{toast('This setting could not be saved on this browser.')}
+}
+// The chord looked at in each song, for Back and Forward. Opening a song from the list starts over.
+const songChordMemory=new Map();
 // The state of an open song. openSong also draws it.
-function songSelect(id){stopSong();songPianoVoicingMemory.clear();songSelectedId=id;songEditing=false;songTranspose=0;songActive=0;songVoicing=0;songInspectorVisible=false;const song=songCurrent();if(!song)return false;songBpm=song.bpm;songBeat=song.beats;songTranspose=loadSongTranspose(song);return true;}
-function openSong(id){if(!songSelect(id))return;render();window.scrollTo(0,0)}
+function songSelect(id){stopSong();songPianoVoicingMemory.clear();songSelectedId=id;songEditing=false;songTranspose=0;songActive=0;songVoicing=0;songInspectorVisible=false;const song=songCurrent();if(!song)return false;const practice=loadSongPractice(song);songBpm=practice.bpm?.v??song.bpm;songBeat=practice.beats?.v??song.beats;songTranspose=loadSongTranspose(song);return true;}
+function openSong(id){if(!songSelect(id))return;songChordMemory.set(id,0);render();window.scrollTo(0,0)}
 function songFiltered(){const q=songQuery.toLowerCase().trim();return songAll().filter(s=>(songFilter==='all'||(songFilter==='mine'?userSongs.some(u=>u.id===s.id):s.level===songFilter))&&[s.title,s.artist,s.style,s.key].join(' ').toLowerCase().includes(q))}
 function songCards(){let found=songFiltered();return found.length?found.map(s=>`<button class="song-card" data-song-id="${escapeHTML(s.id)}" onclick="openSong(this.dataset.songId)"><div class="song-card-art"><span>♫</span><div class="song-mini-bars"><i></i><i></i><i></i><i></i></div></div><div class="song-card-body"><span class="song-kind">${escapeHTML(s.style||'Custom')}</span><h3>${escapeHTML(s.title)}</h3><p>${escapeHTML(s.artist||'My songbook')}</p><div class="song-card-meta"><span>Key ${escapeHTML(s.key||'—')}</span><span>${s.bpm} BPM</span><span>${escapeHTML(s.level||'Custom')}</span></div></div></button>`).join(''):'<div class="song-empty"><h3>No matching songs</h3><p>Try a different title, or add your own chord sheet.</p><button class="btn" onclick="editSong()">Add a song</button></div>'}
 function setSongQuery(v){songQuery=v;const g=$('#songResults');if(g)g.innerHTML=songCards();const c=$('#songCount');if(c)c.textContent=songFiltered().length+' '+(songFiltered().length===1?'song':'songs')}
@@ -619,14 +649,15 @@ function songDetailPage(){
  <header class="song-title-row"><div><h1>${escapeHTML(s.title)}</h1><p>${s.artist?escapeHTML(s.artist)+' · ':''}${escapeHTML(s.style||'Custom song')}</p>${safeAnySongSource(s.sourceUrl)?'<a class="song-source-link" target="_blank" rel="noopener noreferrer" href="'+escapeHTML(safeAnySongSource(s.sourceUrl))+'">Source: '+escapeHTML(sourceNameForURL(s.sourceUrl))+'</a>':''}${s.importKind==='chorddata'?'<p class="small">Chordonomicon (Kantarelis et al., 2024 · CC BY-NC 4.0) — <a href="https://arxiv.org/abs/2410.22046" target="_blank" rel="noopener noreferrer">paper</a>. Chord sequence, not verified timing.</p>':''}</div><span class="tag">${escapeHTML(s.level||'Custom')}</span></header>
  <section class="card song-transport">${songInstrumentPicker()}<div class="song-transport-grid"><button class="btn" id="songPlayBtn" onclick="toggleSongPractice()">${songPlaying?'Pause':'Start practice'}</button><div class="field"><label>Key / transpose</label><div class="song-transpose"><button class="btn ghost smallbtn" onclick="transposeSong(-1)" aria-label="Transpose down">−</button><strong id="songKeyDisplay">${escapeHTML(key)}<small>${songTranspose>0?'+':''}${songTranspose} st</small></strong><button class="btn ghost smallbtn" onclick="transposeSong(1)" aria-label="Transpose up">+</button></div></div></div>
  <div class="actions"><button class="btn secondary" onclick="paFromSong()">Accompany on piano</button><button class="btn secondary" onclick="bsFromSong()">Play along on bass</button><button class="btn secondary" onclick="gpFromSong()">Guitar chord positions</button><button class="btn secondary" onclick="gaFromSong()">Accompany on guitar</button></div>
- ${fold('song-playback','Playback settings',`<div class="controlrow"><div class="field"><label for="songBpm">Practice BPM</label><input id="songBpm" type="number" min="30" max="240" value="${songBpm}" onchange="updateSongBpm(this.value)"></div><div class="field"><label for="songBeat">Beats per bar</label><select id="songBeat" onchange="songBeat=Number(this.value)">${opts([2,3,4,5,6,7,8],songBeat)}</select></div></div><label class="song-loop-label"><input type="checkbox" ${songLoop?'checked':''} onchange="songLoop=this.checked"> Loop</label><p class="small">Simple chord-reference audio, not the original recording. Follow highlighted chords in time.</p><div class="actions"><button class="btn secondary" onclick="bfFromSong()" ${parsed.count<2?'disabled':''}>Build bass fills</button></div>`)}</section>
+ ${fold('song-playback','Playback settings',`<div class="controlrow"><div class="field"><label for="songBpm">Practice BPM</label><input id="songBpm" type="number" min="30" max="240" value="${songBpm}" onchange="updateSongBpm(this.value)"></div><div class="field"><label for="songBeat">Beats per bar</label><select id="songBeat" onchange="setSongBeat(this.value)">${opts([2,3,4,5,6,7,8],songBeat)}</select></div></div><label class="song-loop-label"><input type="checkbox" ${songLoop?'checked':''} onchange="songLoop=this.checked"> Loop</label><p class="small">Simple chord-reference audio, not the original recording. Follow highlighted chords in time.</p><div class="actions"><button class="btn secondary" onclick="bfFromSong()" ${parsed.count<2?'disabled':''}>Build bass fills</button></div>`)}</section>
  <div class="song-workspace"><section class="card song-chart" id="song-chart-panel"><div class="song-chart-top"><div><h2>Chord sheet</h2><p>Tap a chord to see how to play it on your chosen instrument.</p></div><span class="song-position" id="songPosition">${songActive+1}/${parsed.count}</span></div><div class="song-chart-body">${renderSongSections(parsed)}</div>${parsed.count>1?'<div class="song-chart-footer"><button class="btn secondary" onclick="stepSong(-1)">Previous chord</button><button class="btn secondary" onclick="stepSong(1)">Next chord</button></div>':''}<p class="small" style="margin-top:12px">${escapeHTML(s.description||'Your own chord chart.')}</p></section>
  <aside class="card song-inspector" id="songChordInspector">${songInspector()}</aside></div>`;
 }
-function updateSongBpm(v){songBpm=Math.max(30,Math.min(240,Number(v)||80));$('#songBpm').value=songBpm}
+function updateSongBpm(v){songBpm=flNumber(Number(v)||80,30,240,80,true);$('#songBpm').value=songBpm;const song=songCurrent();if(song)saveSongPractice(song,'bpm',songBpm)}
+function setSongBeat(v){songBeat=flNumber(v,2,8,4,true);const song=songCurrent();if(song)saveSongPractice(song,'beats',songBeat)}
 function transposeSong(delta){stopSong();songTranspose=Math.max(-11,Math.min(11,songTranspose+delta));songVoicing=0;const song=songCurrent();if(song)saveSongTranspose(song);const y=scrollY;render();window.scrollTo(0,y)}
 function chooseSongChord(i,fromPlayback=false){
- if(!fromPlayback)stopSong();songActive=i;songVoicing=songInstrumentMode()==='piano'?(songPianoVoicingMemory.get(songCurrentChord()?.label)||0):0;
+ if(!fromPlayback)stopSong();songActive=i;songChordMemory.set(songSelectedId,i);songVoicing=songInstrumentMode()==='piano'?(songPianoVoicingMemory.get(songCurrentChord()?.label)||0):0;
  document.querySelectorAll('[data-song-chord]').forEach(el=>{const on=Number(el.dataset.songChord)===i;el.classList.toggle('active',on);el.setAttribute('aria-pressed',String(on))});
  let p=$('#songChordInspector');if(p)p.innerHTML=songInspector();const pos=$('#songPosition');if(pos&&songCurrent())pos.textContent=(i+1)+'/'+parseSongChart(songCurrent().chart).count;
  if(fromPlayback)document.querySelector('[data-song-chord="'+i+'"]')?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'nearest'});

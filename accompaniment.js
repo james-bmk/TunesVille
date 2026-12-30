@@ -262,7 +262,7 @@ function paStop(){
  paLight(null);paButtons();paShow(0);paStatus(cpT('Ready.','Sẵn sàng.'));
 }
 // Called when the page is left: nothing keeps sounding, and the song's saved key is read again next time.
-function paLeave(){paStop();paS.fresh=true;}
+function paLeave(){const sel=paS.sel;paStop();paS.sel=sel;paS.fresh=true;}
 function paToggle(){
  if(paState==='playing'){paPause();return;}
  paStart(paState==='paused'?paAt:paLine.segments[Math.max(0,paS.sel-paLine.from)]?.start||0);
