@@ -2662,3 +2662,12 @@ test('the phone bar has a Home button that returns to the problem list from any 
  }
  assert.equal(run("uiLang='vi',viTranslate('Home')"),'Trang chủ');
 });
+
+test('piano settings sit above the keyboard, with keyboard shortcuts help below it',()=>{
+ const {run}=boot();
+ for(const mode of ['scale','chord','free']){
+  run(`page='piano';pianoMode='${mode}'`);const html=run('pianoPage()'),at=text=>html.indexOf(text);
+  assert.ok(at('data-fold="piano-more"')>-1&&at('data-fold="piano-more"')<at('id="pianoScroll"'),mode);
+  assert.ok(at('id="pianoTempo"')<at('id="pianoScroll"')&&at('data-fold="piano-keys"')>at('id="pianoScroll"'),mode);
+ }
+});

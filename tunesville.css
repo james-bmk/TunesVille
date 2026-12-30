@@ -299,3 +299,8 @@ html:not([lang=vi]) .how-to [lang=vi],html[lang=vi] .how-to [lang=en]{display:no
 
 @media(max-width:600px){.piano-panel .piano-keyboard{min-width:calc(var(--white-count) * 33px)}}
 .piano-swipe{color:var(--warn);margin:4px 0}
+/* Small screens: the settings row above the keyboard stays slim so the keys remain in view. */
+@media(max-width:760px),(orientation:landscape) and (max-height:500px) and (max-width:1100px){
+ .piano-panel [data-fold="piano-more"]{margin-top:2px;border-top:0}
+ .piano-panel [data-fold="piano-more"]+.piano-board-head{margin-top:0}
+}
