@@ -2704,3 +2704,19 @@ test('labels on dimmed piano keys keep at least 4.5:1 contrast',()=>{
   for(const selector of [rest,rest+':hover'])assert.ok(ratio(text,rule(selector).match(/background:(#[0-9a-f]{3,6})/)[1])>=4.5,selector);
  }
 });
+test('colour themes: only known names are applied or saved, and every theme has a button',()=>{
+ assert.equal(boot({'fretlab-theme-v1':'__proto__'}).run('flTheme'),'violet');
+ const {run,storage}=boot({'fretlab-theme-v1':'forest'});
+ assert.equal(run('flTheme'),'forest');
+ run("setTheme('constructor')");assert.equal(run('flTheme'),'forest');
+ run("setTheme('rose')");assert.equal(storage.get('fretlab-theme-v1'),'rose');
+ const html=run('themePicker()');for(const id of ['violet','rose','forest','amber'])assert.ok(html.includes(`data-theme-pick="${id}"`),id);
+});
+test('smooth changes shows every chord of the progression with its diagram at once',()=>{
+ const {run}=boot();
+ run("window.scrollTo=()=>{};gcSeq=[{pc:0,q:''},{pc:9,q:'m'},{pc:5,q:''},{pc:7,q:''},{pc:2,q:'m'}];page='gchords';gcTab='changes';gpSource='mine';gpStep=2");
+ const html=run('gcChangesView()'),sheet=html.slice(html.indexOf('class="gp-sheet"'),html.indexOf('gs-stepper'));
+ assert.equal((sheet.match(/class="gp-chord[ "]/g)||[]).length,5);
+ assert.equal((sheet.match(/class="gs-diagram"/g)||[]).length,5);
+ assert.equal((sheet.match(/aria-pressed="true"/g)||[]).length,1);
+});

@@ -45,7 +45,12 @@ Instruments|Nhạc cụ
 TunesVille Home|Trang chủ TunesVille
 Music Studio|Phòng nhạc
 Keyboard|Bàn phím
-Chord Companion|Bạn đồng hành hợp âm
+Chord Companion|Hợp âm
+Color theme|Màu giao diện
+Violet|Tím
+Rose|Hồng
+Forest|Xanh lá
+Amber|Hổ phách
 CAGED|CAGED
 Chord shapes, fingerings and smooth changes.|Thế bấm, ngón tay và chuyển hợp âm mượt.
 Find one chord in five places on the neck.|Tìm một hợp âm ở năm vị trí trên cần đàn.

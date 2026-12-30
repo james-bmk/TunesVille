@@ -49,7 +49,6 @@
 .gs-legend i{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:50%;border:2px solid transparent}
 .gs-key-root{background:var(--accent);border-radius:2px!important}.gs-key-shape{background:var(--scale)}
 .gs-key-chord{border-color:var(--mint)!important}.gs-key-scale{border:2px dashed var(--scale)!important}.gs-key-shared{border:2px dotted var(--warn)!important}
-.gp-chips .gs-opt small{display:block;font-weight:500}
 .gp-actions{margin:10px 0}
 .gp-options{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
 .gp-option{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:start;border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0}

@@ -45,8 +45,8 @@
 .pa-rest{border:1px dotted #555d80}
 .pa-ped{color:var(--warn);font-size:12px}
 .pa-pedline .pa-cell{min-height:22px}
-.pa-content .pa-cell.pa-here{background-color:#2c3558}
-.pa-content .pa-hit.pa-on{outline:3px solid var(--txt);background:#2c3558;box-shadow:0 0 12px var(--accent)}
+.pa-content .pa-cell.pa-here{background-color:var(--line)}
+.pa-content .pa-hit.pa-on{outline:3px solid var(--txt);background:var(--line);box-shadow:0 0 12px var(--accent)}
 .pa-key{margin:6px 0;color:var(--muted)}
 .pa-why{padding-left:18px;display:grid;gap:6px;font-size:14px}
 .pa-content .header{margin-bottom:8px}.pa-content .header h1{font-size:1.5rem}.pa-content .header p{display:none}
