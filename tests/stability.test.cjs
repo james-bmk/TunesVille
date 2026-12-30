@@ -2616,3 +2616,17 @@ test('piano: a phone keyboard starts at the lowest note of an inversion, and say
  box.scrollWidth=300;run('pianoScrollHint()');assert.equal(hint.hidden,true);
  assert.ok(run("viTranslate('This pattern is wider than your screen. Swipe the keyboard sideways to see every numbered key.')").startsWith('Mẫu'));
 });
+
+test('Home lists beginner problems whose suggestions open the right tool, instrument and tab',()=>{
+ const {run}=boot();
+ const count=run('helpProblems.length');assert.ok(count>=8);
+ const home=run('home()');assert.match(home,/What are you stuck on\?/);assert.doesNotMatch(home,/<details[^>]* open/);
+ for(let i=0;i<count;i++)for(let n=0;n<run(`helpProblems[${i}][2].length`);n++){
+  const [w,p,text,tab]=JSON.parse(run(`JSON.stringify(helpProblems[${i}][2][${n}])`));
+  run(`go('today');helpGo(${i},${n})`);assert.equal(run('page'),p,i+':'+n);
+  if(w)assert.equal(run('workspace'),w,i+':'+n);
+  if(tab)assert.equal(run(p==='gchords'?'gcTab':'cpTab'),tab,i+':'+n);
+  for(const s of [run(`helpProblems[${i}][1]`),text])assert.notEqual(run(`uiLang='vi',viTranslate(${JSON.stringify(s)})`),s,s);
+  run("uiLang='en'");
+ }
+});

@@ -40,6 +40,19 @@ h1{font-weight:650;letter-spacing:-.035em}
 .th-questions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px}
 .th-questions button{justify-content:space-between;min-height:52px;padding:10px 14px;font-weight:600}
 
+/* Home: beginner problems open to the tools that help. */
+.help-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:start;margin-top:10px}
+.fold.help-item{margin:0;border:1px solid var(--line);border-radius:10px;background:var(--card);min-width:0}
+.fold.help-item[open]{border-color:var(--accent)}
+.help-item>summary{min-height:52px;padding:8px 14px}
+.help-item .fold-body{display:block;padding:0 8px 8px}
+.help-tools{display:grid;gap:6px}
+.help-tools .toolcard{display:flex;flex-direction:row;align-items:center;gap:12px;min-height:56px;padding:9px 12px;border-radius:8px;background:var(--card2);text-align:left}
+.help-tools .toolcard>span{flex:1;min-width:0;display:flex;flex-direction:column}
+.help-tools small{color:var(--muted);line-height:1.4}
+.help-tools .toolcard>.icon:first-child{color:var(--accent)}
+.help-tools .toolcard>.icon:last-child{width:16px;height:16px;color:var(--muted)}
+
 /* Progressive disclosure. */
 .fold{margin-top:12px;border-top:1px solid var(--line)}
 .fold>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:9px;font-weight:650;font-size:14px;color:var(--txt);list-style:none}
@@ -115,7 +128,7 @@ h1{font-weight:650;letter-spacing:-.035em}
  .app .mobilebar button.on{color:var(--accent);background:var(--card2);box-shadow:inset 0 2px 0 var(--accent)}
  .toolnav{margin:-6px -12px 14px;padding:0 12px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
  .toolnav:after{content:"";flex:0 0 18px}
- .hub-grid,.goal-list,.th-questions{grid-template-columns:1fr}
+ .hub-grid,.goal-list,.th-questions,.help-list{grid-template-columns:1fr}
  .shape-panel .fret-settings{grid-template-columns:1fr 1fr}
  .shape-panel .fret-settings .segmented{grid-column:1/-1}
  .bfg-switch small{display:none}

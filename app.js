@@ -103,15 +103,37 @@ function heading(k,h,p){
 }
 function stat(label,value,hint){return `<div class="card stat"><span class="small">${label}</span><b>${value}</b><span class="small">${hint}</span></div>`}
 function toolcard(icon,h,desc,p){return `<button class="toolcard" onclick="go('${p}')"><div class="toolicon">${icon}</div><h3>${h}</h3><p>${desc}</p></button>`}
+// Common beginner problems, each answered with the tools that help. A suggestion is [instrument, page, what to do there, tab].
+const helpProblems=[
+ ['notes','I do not know where the notes are',[['guitar','fretboard','Pick one scale and follow one shape.'],['bass','fretboard','Pick one scale and follow one shape.'],['piano','piano','See which keys make a scale or chord.']]],
+ ['chord','I do not know how to play a chord',[['guitar','gchords','See where each finger goes, then strum.','chord'],['piano','companion','See which keys and fingers to use.','voicing']]],
+ ['change','My chord changes are slow or choppy',[['guitar','gchords','Open Changes to find shapes that are close together.','changes'],['piano','companion','Move as few fingers as possible between chords.','leading'],['bass','bassfill','Practise lines that lead into the next chord.']]],
+ ['rhythm','I do not know what rhythm to play',[['guitar','gaccompany','Strum or pluck along with the arrows.'],['piano','accompany','See what each hand plays, and when.'],['bass','bassplay','Play along with a groove.']]],
+ ['song','I want to play a song but do not know where to start',[['guitar','songs','Open a chord sheet and tap a chord to see it.'],['piano','songs','Open a chord sheet and tap a chord to see it.'],['bass','bassplay','Choose a song and follow the numbered frets.']]],
+ ['together','I do not know which chords sound good together',[[null,'builder','Tap chords to build a loop and listen.'],[null,'theory','Find out why those chords work.']]],
+ ['name','I am holding a chord but do not know its name',[['guitar','gchords','Tap the frets you hold to get the name.','finder'],['piano','companion','Tap the keys you hold to get the name.','finder']]],
+ ['neck','I only know how to play near the start of the neck',[['guitar','caged','Find one chord in five places on the neck.']]],
+ ['bassline','My bass lines sound plain',[['bass','bassfill','Learn fills that lead into the next chord.'],['bass','bassplay','Try different grooves on a song.']]],
+ ['ear','I cannot tell notes or chords apart by ear',[[null,'ear','Listen, pick an answer and hear it again.']]]
+];
+// Tools with tabs open on the one that answers the problem.
+function helpGo(problem,n){
+ const [w,p,,tab]=helpProblems[problem][2][n];
+ if(tab&&p==='gchords')gcSet('tab',tab);
+ if(tab&&p==='companion')cpTab=tab;
+ go(p,w||undefined);
+}
+function helpList(){
+ return helpProblems.map(([id,problem,tools],i)=>fold('help-'+id,`<span>${problem}</span>`,`<div class="help-tools">${tools.map(([w,p,text],n)=>`<button type="button" class="toolcard" onclick="helpGo(${i},${n})">${icon(navs.find(x=>x[0]===p)[1])}<span><strong>${w?`<span>${workspaces[w].label}</span> · `:''}<span>${title(p)}</span></strong><small>${text}</small></span>${icon('chevron')}</button>`).join('')}</div>`,'help-item')).join('');
+}
 function home(){
- const goals=[['Find a note on the neck','fretboard'],['Learn a chord on piano','companion'],['Play a song','songs'],['Lead into the next chord on bass','bassfill'],['See which chords work together','theory'],['Recognise notes by ear','ear']];
  const lines={bass:'Fretboard, bass fills and songs.',piano:'Keyboard, chords and two-hand playing.',guitar:'Fretboard, chords and songs.'};
  return `<header class="home-intro">
   <h1>Understand what you play.</h1>
   <p class="home-lead">TunesVille shows where notes and chords are on your instrument, how to play them and what they sound like.</p>
  </header>
- <section aria-label="Choose your instrument"><div class="instrument-grid">${Object.entries(workspaces).map(([w,v])=>`<button type="button" class="instrument-card" onclick="go('${v.hub}')">${icon(w)}<span><strong>${v.label}</strong><small>${lines[w]}</small></span>${icon('chevron')}</button>`).join('')}</div></section>
- <section class="section"><h2 class="hub-label">Or start with a goal</h2><ul class="goal-list">${goals.map(([label,p])=>`<li><button type="button" onclick="go('${p}')"><span>${label}</span>${icon('chevron')}</button></li>`).join('')}</ul></section>`
+ <section class="help" aria-labelledby="helpTitle"><h2 class="hub-label" id="helpTitle">What are you stuck on?</h2><p class="small">Tap a problem to see which tool helps.</p><div class="help-list">${helpList()}</div></section>
+ <section class="section" aria-label="Choose your instrument"><h2 class="hub-label">Or browse by instrument</h2><div class="instrument-grid">${Object.entries(workspaces).map(([w,v])=>`<button type="button" class="instrument-card" onclick="go('${v.hub}')">${icon(w)}<span><strong>${v.label}</strong><small>${lines[w]}</small></span>${icon('chevron')}</button>`).join('')}</div></section>`
 }
 function coursePage(){const ls=course[inst];return `${heading(cap(inst)+' learning path','Your lessons','Start with the fundamentals, then build confidence with music you can play.')}<div class="card" style="margin-bottom:20px"><div class="section-title"><h3>Course progress</h3><span class="accent" style="font-weight:800">${progress()}%</span></div><div class="progress"><span style="width:${progress()}%"></span></div><p class="small" style="margin-top:10px">${done().length} of ${ls.length} lessons completed. Work at your own pace.</p></div>${[...new Set(ls.map(l=>l.phase))].map(phase=>`<div class="card course-group"><h2>${phase}</h2>${ls.map((l,i)=>l.phase===phase?`<button class="lesson-row" onclick="openLesson(${i})"><span class="lesson-num ${done().includes(i)?'done':''}">${done().includes(i)?'✓':i+1}</span><span><h3>${l.title}</h3><p>${l.desc}</p></span><span class="endmark">${l.mins} min</span></button>`:'').join('')}</div>`).join('')}`}
 function openLesson(i){stopSequence();lessonIndex=i;page='lesson';render();window.scrollTo(0,0)}
