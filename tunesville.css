@@ -307,13 +307,13 @@ html:not([lang=vi]) .how-to [lang=vi],html[lang=vi] .how-to [lang=en]{display:no
 
 /* Colour themes (chosen in theme.js). Violet is the default in style.css. */
 :root[data-theme=rose]{--bg:#140b12;--side:#1a0f18;--card:#231421;--card2:#321d30;--line:#4d3049;--muted:#c3a9bc;--accent:#ff9fcb}
-:root[data-theme=forest]{--bg:#08120e;--side:#0c1913;--card:#11231b;--card2:#1a3227;--line:#2c4c3d;--muted:#a3bfb0;--accent:#8fdc9a}
+:root[data-theme=forest]{--bg:#030a06;--side:#05100a;--card:#08170e;--card2:#0c2316;--line:#17513a;--muted:#8fb8a2;--accent:#22e574}
 :root[data-theme=amber]{--bg:#130f0a;--side:#19140d;--card:#221b12;--card2:#30271a;--line:#4b3e2b;--muted:#bfb39c;--accent:#f2bd62;--warn:#ff8f6b}
 .theme-menu{position:relative}
 .theme-menu>summary{list-style:none;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:9px;background:var(--side);cursor:pointer}
 .theme-menu>summary::-webkit-details-marker{display:none}
 .theme-dot{width:18px;height:18px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--side),0 0 0 3px var(--muted)}
-.theme-dot-violet{background:#a89aff}.theme-dot-rose{background:#ff9fcb}.theme-dot-forest{background:#8fdc9a}.theme-dot-amber{background:#f2bd62}
+.theme-dot-violet{background:#a89aff}.theme-dot-rose{background:#ff9fcb}.theme-dot-forest{background:#22e574}.theme-dot-amber{background:#f2bd62}
 .theme-list{position:absolute;right:0;top:46px;z-index:30;display:grid;gap:4px;min-width:160px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px #0009}
 .theme-list button{display:flex;align-items:center;gap:12px;min-height:44px;padding:6px 10px;border:1px solid transparent;border-radius:8px;background:none;color:var(--txt);font-weight:600;text-align:left}
 .theme-list button[aria-pressed=true]{border-color:var(--accent);background:var(--card2)}

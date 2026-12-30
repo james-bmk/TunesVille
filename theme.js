@@ -2,7 +2,7 @@
 // Colour themes. A theme changes surfaces and the accent only; the note colours that carry musical
 // meaning (--mint, --scale, --key-note, --key-root) stay the same. Colours are in tunesville.css.
 const flThemeKey='fretlab-theme-v1';
-const flThemes={violet:['Violet','#090b14'],rose:['Rose','#140b12'],forest:['Forest','#08120e'],amber:['Amber','#130f0a']};
+const flThemes={violet:['Violet','#090b14'],rose:['Rose','#140b12'],forest:['Forest','#030a06'],amber:['Amber','#130f0a']};
 let flTheme='violet';
 try{const saved=localStorage.getItem(flThemeKey);if(flOwn(flThemes,saved))flTheme=saved}catch{}
 function flApplyTheme(){
