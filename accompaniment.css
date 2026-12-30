@@ -26,6 +26,7 @@
 .pa-content .piano-key.piano-shape-key{box-shadow:inset 0 -5px 0 #0004}
 .pa-content .piano-key.pa-lh{background:var(--key-note);color:var(--key-ink)}
 .pa-content .piano-key.pa-rh{background:var(--key-root);color:var(--key-ink)}
+.pa-content .piano-key.pa-rh .piano-octave{color:var(--key-ink)}
 .pa-content .piano-key.pa-root{box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 5px #181d31}
 .pa-content .piano-key.pa-on,.pa-content .piano-key.piano-sounding{outline:4px solid #fff;outline-offset:-4px;filter:brightness(1.2);box-shadow:inset 0 0 0 7px var(--key-ink),0 0 14px #fff}
 .pa-content .piano-key:focus-visible{outline:3px solid #335fff;outline-offset:-4px}

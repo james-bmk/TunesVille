@@ -133,7 +133,7 @@ const helpArt={
 function helpGo(problem,n){
  const [w,p,,tab]=helpProblems[problem][2][n];
  if(tab&&p==='gchords')gcSet('tab',tab);
- if(tab&&p==='companion')cpTab=tab;
+ if(tab&&p==='companion'){cpStore.sync();cpSetTab(tab);}
  go(p,w||undefined);
 }
 function helpList(){

@@ -2630,3 +2630,24 @@ test('Home lists beginner problems whose suggestions open the right tool, instru
   run("uiLang='en'");
  }
 });
+
+test('every Home shortcut to a Piano Companion tab is still there after a reload, keeping newer choices',()=>{
+ const found=JSON.parse(boot().run("JSON.stringify(helpProblems.flatMap(([,,tools],i)=>tools.flatMap(([,p,,tab],n)=>p==='companion'?[[i,n,tab]]:[])))"));
+ assert.equal(found.length,3);
+ for(const [i,n,tab] of found){
+  const old=tab==='voicing'?'finder':'voicing';
+  const {shared,a,b}=twoTabs({'fretlab-companion-v1':JSON.stringify({tab:old})});
+  b.run('cpRender=()=>{};cpSet(()=>{cpRoot=4})');
+  a.run(`helpGo(${i},${n})`);
+  assert.equal(a.run('page+" "+cpTab'),'companion '+tab);
+  assert.equal(boot({},shared).run('cpTab+" "+cpRoot'),tab+' 4',tab+' after reload');
+ }
+});
+test('the octave label on pink piano keys is readable',()=>{
+ const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+ const lum=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+ const [ink,pink]=['--key-ink','--key-root'].map(v=>read('style.css').match(new RegExp(v+':(#[0-9a-f]{6})'))[1]);
+ assert.ok((lum(pink)+.05)/(lum(ink)+.05)>=4.5);
+ for(const [file,selector] of [['style.css','.piano-root-key .piano-octave'],['companion.css','.cp-content .piano-key.cp-rh .piano-octave,.cp-content .piano-key.cp-moved .piano-octave'],['accompaniment.css','.pa-content .piano-key.pa-rh .piano-octave']])
+  assert.ok(read(file).includes(selector+'{color:var(--key-ink)}'),file);
+});
