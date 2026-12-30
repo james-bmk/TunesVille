@@ -262,7 +262,7 @@ function paStop(){
  paLight(null);paButtons();paShow(0);paStatus(cpT('Ready.','Sẵn sàng.'));
 }
 // Called when the page is left: nothing keeps sounding, and the song's saved key is read again next time.
-function paLeave(){paStop();paS.fresh=true;}
+function paLeave(){const sel=paS.sel;paStop();paS.sel=sel;paS.fresh=true;}
 function paToggle(){
  if(paState==='playing'){paPause();return;}
  paStart(paState==='paused'?paAt:paLine.segments[Math.max(0,paS.sel-paLine.from)]?.start||0);
@@ -363,8 +363,8 @@ function paSource(value){
  paOpen(value,{transpose:song?loadSongTranspose(song):0});if(value==='manual')foldState['pa-typed']=true;paBuild();paRender('#pa-source');
 }
 function paTyped(){
- const text=flString($('#pa-chart')?.value,4000).trim(),check=bsChartChords(text,paPrefs.meter);
- if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#paChartError');if(node)node.textContent=check.crowded.length?bsCrowded(check.crowded,paPrefs.meter):cpT('Check these chords: ','Kiểm tra các hợp âm: ')+(check.unreadable.slice(0,5).join(', ')||cpT('none found','không tìm thấy'));return;}
+ const text=flString($('#pa-chart')?.value,4000).trim(),check=bsTypedChords(text,paPrefs.meter);
+ if(!check.chords.length||check.unreadable.length||check.crowded.length){const node=$('#paChartError');if(node)node.textContent=bsTypedProblem(check,paPrefs.meter,cpT);return;}
  if(paStore.sync()){const field=$('#pa-chart');if(field)field.value=text;bsStale();return;}
  paStop();paPrefs.chart=text;paS.from=0;paS.to=null;paS.sel=0;paSavePrefs();paBuild();paRender('#pa-chart');
 }

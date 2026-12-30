@@ -256,3 +256,7 @@ h1{font-weight:650;letter-spacing:-.035em}
  .bfe-work .bfe-slot{display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:0 6px;min-height:40px}
  .bfe-work .bfe-slot strong{white-space:nowrap}
 }
+
+/* Unreadable chords are listed one per line. */
+.bf-error,.song-form-error,.song-unread,.bfg-warning,.gs-content .notice{white-space:pre-line;overflow-wrap:anywhere}
+.song-unread{color:var(--warn)}
