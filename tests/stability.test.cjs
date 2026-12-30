@@ -2848,3 +2848,23 @@ for(const playing of [false,true])test(`accompaniment: tapping a chord outside t
   assert.ok(dom.view.innerHTML.includes(t.run(`gsDiagram(gaShapes.chords[${target}],gaShapes.path[${target}])`)),what);
  }
 });
+for(const playing of [false,true])test(`tapping one chord card again and again walks through its places, then wraps, while ${playing?'playing':'stopped'}`,()=>{
+ const t=gaBoot(),dom=gaDom(t);gaFakeAudio(t.run);
+ t.run("window.scrollTo=()=>{};toast=()=>{};gaOpen('manual');gaPrefs.chart='| C | G | C | G | C |';gaPrefs.countIn=false;page='gaccompany';gaRender()");
+ if(playing)t.run('gaStart()');
+ const tap=()=>{t.run('gaJumpCard(0)');return t.run('gaS.sel')};
+ assert.deepEqual([tap(),tap(),tap(),tap()],[2,4,0,2]);
+ assert.equal(t.run('gaState'),playing?'playing':'stopped');
+ assert.deepEqual(dom.seen().active,[2]);
+ // Inside a practice range only its places are visited.
+ t.run("gaStop();gaSection('from',1);gaSection('to',4)");if(playing)t.run('gaStart()');
+ assert.deepEqual([tap(),tap(),tap()],[2,4,2]);
+});
+test('power chords keep the written names in the words sheet and on separate cards',()=>{
+ const {run}=gaBoot();
+ run("window.scrollTo=()=>{};gaOpen('manual');gaPrefs.chart='| C | Cm | C5 | C |';gaPrefs.pattern=Object.keys(gaPatterns).find(k=>gaPatterns[k].power);gaPrefs.power=true;gaBuild()");
+ const {sheet,words}=gaParts(run('gaccompanyPage()'));
+ const names=(html,re)=>[...html.matchAll(re)].map(m=>m[1]);
+ assert.deepEqual(names(words,/data-ga-chord="\d+"[^>]*>([^<]*)</g),['C → C5','Cm → C5','C5','C → C5']);
+ assert.deepEqual(names(sheet,/<b>([^<]*)<\/b>/g),['C → C5','Cm → C5','C5']);
+});

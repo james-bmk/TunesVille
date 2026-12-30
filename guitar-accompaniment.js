@@ -471,17 +471,21 @@ let gaCards={of:[],list:[]};
 function gaGroupCards(){
  const found=new Map(),of=[],list=[];
  gaShapes.chords.forEach((c,i)=>{
-  const key=c.label+'|'+(gaShapes.path[i]?.positions.join(',')??'');
+  // The written chord is part of the key, so C and Cm stay apart even when both are played as C5.
+  const key=gaSong.chords[i].label+'|'+c.label+'|'+(gaShapes.path[i]?.positions.join(',')??'');
   if(!found.has(key)){found.set(key,list.length);list.push([]);}
   of[i]=found.get(key);list[of[i]].push(i);
  });
  return {of,list};
 }
-// A card stands for several places in the song: go to the next one from here, inside the practice range if it can.
+// The written name, followed by what is played instead when power chords replace it.
+const gaName=i=>gaSong.chords[i].label+(gaShapes.chords[i]!==gaSong.chords[i].c?' → '+gaShapes.chords[i].label:'');
+// A card stands for several places in the song: go to the one after this, inside the practice range if it can,
+// and back to the first after the last.
 function gaJumpCard(k){
  const places=gaCards.list[k];if(!places||!gaLine)return;
  const inside=places.filter(i=>i>=gaLine.from&&i<=gaLine.to);
- gaJump(inside.find(i=>i>=gaS.sel)??inside[0]??places[0]);
+ gaJump(inside.find(i=>i>gaS.sel)??inside[0]??places[0]);
 }
 // The song's words with its chords above them. Chords without words (typed, or from a progression) are listed
 // by section. The chips are numbered in the same order as the chords that play.
@@ -576,9 +580,9 @@ function gaccompanyPage(){
  const current=on=>on?' aria-current="true"':'';
  const sheet=gaCards.list.map((places,k)=>{
   const i=places[0],x=chords[i],shown=gaShapes.chords[i],v=gaShapes.path[i],on=k===gaCards.of[now.chord];
-  return '<button type="button" class="gp-chord'+state(on,k===gaCards.of[now.next],places.every(out))+'" data-ga-shape="'+k+'"'+current(on)+' onclick="gaJumpCard('+k+')"><span class="gp-chord-head"><b>'+escapeHTML(x.label+(shown!==x.c?' → '+shown.label:''))+'</b><small>'+(v?escapeHTML(gpPositionName(v)):'')+'</small></span>'+(v?gsDiagram(shown,v):'<span class="small">'+t('No playable shape.','Không có thế bấm được.')+'</span>')+'</button>';
+  return '<button type="button" class="gp-chord'+state(on,k===gaCards.of[now.next],places.every(out))+'" data-ga-shape="'+k+'"'+current(on)+' onclick="gaJumpCard('+k+')"><span class="gp-chord-head"><b>'+escapeHTML(gaName(i))+'</b><small>'+(v?escapeHTML(gpPositionName(v)):'')+'</small></span>'+(v?gsDiagram(shown,v):'<span class="small">'+t('No playable shape.','Không có thế bấm được.')+'</span>')+'</button>';
  }).join('');
- const chip=i=>{const on=i===now.chord;return '<button type="button" class="song-chord-chip'+state(on,i===now.next,out(i))+'" data-ga-chord="'+i+'"'+current(on)+' onclick="gaJump('+i+')">'+escapeHTML(gaShapes.chords[i].label)+'</button>';};
+ const chip=i=>{const on=i===now.chord;return '<button type="button" class="song-chord-chip'+state(on,i===now.next,out(i))+'" data-ga-chord="'+i+'"'+current(on)+' onclick="gaJump('+i+')">'+escapeHTML(gaName(i))+'</button>';};
  const words=gaWordsSheet(chip);
  const controls='<div class="ga-controls">'+picker+gaField('pattern',t('Style and pattern','Phong cách và kiểu đệm'),"gaSet('pattern',this.value)",gaPatternOptions())+'<div class="field ga-bpm"><label for="ga-bpm">BPM</label><input id="ga-bpm" type="number" min="30" max="240" value="'+data.bpm+'" onchange="gaSet(\'bpm\',this.value)"></div></div>'+
   '<p class="small ga-how">'+t(...pattern.how)+'</p>'+(pattern.power?gaCheck('power',t('Play power chords (root and 5th, no 3rd)','Đánh power chord (gốc và quãng 5, bỏ quãng 3)')):'');
